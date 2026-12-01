@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom"
 import type { Maintenance, Vehicle } from "../types"
 import axios from "axios"
 import { API } from "../api"
+import { MaintenanceForm } from "../components/MaintenanceForm"
 
 function formatDate(date: string) {
     const dateSplit = date.split('-')
@@ -41,6 +42,10 @@ export const VehicleDetailPage = () => {
         pageMaintenances()
     }, [id])
 
+    function addMaintenance(newMaintenance: Maintenance){
+        setMaintenances([...maintenances, newMaintenance].sort((a, b) => b.data_servico.localeCompare(a.data_servico)))
+    }
+
     return (
         <main className="min-h-screen bg-gray-100 px-4 py-8">
             <div className="mx-auto max-w-4xl">
@@ -70,6 +75,8 @@ export const VehicleDetailPage = () => {
                                     : `${vehicle.km_atual.toLocaleString("pt-BR")} km`}
                             </p>
                         </header>
+
+                        <MaintenanceForm vehicleId={vehicle.id} onSaved={addMaintenance} />
 
                         <section className="rounded-xl bg-white p-5 shadow-sm">
                             <h2 className="mb-4 text-lg font-bold text-gray-900">

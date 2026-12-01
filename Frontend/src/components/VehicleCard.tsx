@@ -19,7 +19,7 @@ export const VehicleCard = ({ vehicle, onDelete, onUpdate }: VehicleProps) => {
   const [modal, setModal] = useState(false)
 
   async function handleDelete() {
-    const confirmDelete = confirm(`Tem lcerteza que deseja apagar o veículo ${vehicle.marca} ${vehicle.modelo}? Isso também apagará todas as manutenções deste veículo.`)
+    const confirmDelete = confirm(`Tem certeza que deseja apagar o veículo ${vehicle.marca} ${vehicle.modelo}? Isso também apagará todas as manutenções deste veículo.`)
     if (confirmDelete === false) return
     setDeleteError("")
     try {
