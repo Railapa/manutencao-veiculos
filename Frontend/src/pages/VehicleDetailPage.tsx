@@ -45,29 +45,32 @@ export const VehicleDetailPage = () => {
     }, [id])
 
     function addMaintenance(newMaintenance: Maintenance) {
-        setMaintenances([...maintenances, newMaintenance].sort((a, b) => b.data_servico.localeCompare(a.data_servico)))
+        setMaintenances((atuais) => [...atuais, newMaintenance].sort((a, b) => b.data_servico.localeCompare(a.data_servico)))
     }
 
-    function deleteMaintenance(id: number){
-        setMaintenances(maintenances.filter((maintenanceId) => maintenanceId.id !== id))
+    function deleteMaintenance(maintenanceId: number) {
+        setMaintenances((atuais) => atuais.filter((t) => t.id !== maintenanceId))
     }
 
-    async function handleDeleteMaintenance(maintenance: Maintenance){
+    async function handleDeleteMaintenance(maintenance: Maintenance) {
         const confirmDeleteMaintenance = confirm(`Tem certeza que deseja apagar o serviço ${maintenance.servico} do dia ${formatDate(maintenance.data_servico)}?`)
-        if(confirmDeleteMaintenance === false) return 
+        if (confirmDeleteMaintenance === false) return
         setDeleteError("")
         setDeletingId(maintenance.id)
 
-        try{
-            await axios.delete<Maintenance>(`${API}/maintenances/${maintenance.id}`)
+        try {
+            await axios.delete(`${API}/maintenances/${maintenance.id}`)
             deleteMaintenance(maintenance.id)
-        }catch(err){
+        } catch (err) {
             console.error(err)
             setDeleteError('Erro ao remover o serviço do histórico de manutenções')
-        }finally{
+        } finally {
             setDeletingId(null)
         }
     }
+
+    const totalCost = maintenances.reduce((soma, item) => soma + (item.custo ?? 0), 0)
+    const lastDate = maintenances[0]?.data_servico
 
     return (
         <main className="min-h-screen bg-gray-100 px-4 py-8">
@@ -98,6 +101,27 @@ export const VehicleDetailPage = () => {
                                     : `${vehicle.km_atual.toLocaleString("pt-BR")} km`}
                             </p>
                         </header>
+
+                        <section className="mb-8 grid gap-4 sm:grid-cols-3">
+                            <div className="rounded-xl bg-white p-5 shadow-sm">
+                                <p className="text-xs text-gray-400">Total gasto</p>
+                                <p className="text-2xl font-bold text-gray-900">
+                                    {totalCost.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                                </p>
+                            </div>
+
+                            <div className="rounded-xl bg-white p-5 shadow-sm">
+                                <p className="text-xs text-gray-400">Manutenções</p>
+                                <p className="text-2xl font-bold text-gray-900">{maintenances.length}</p>
+                            </div>
+
+                            <div className="rounded-xl bg-white p-5 shadow-sm">
+                                <p className="text-xs text-gray-400">Última manutenção</p>
+                                <p className="text-2xl font-bold text-gray-900">
+                                    {lastDate ? formatDate(lastDate) : "—"}
+                                </p>
+                            </div>
+                        </section>
 
                         <MaintenanceForm vehicleId={vehicle.id} onSaved={addMaintenance} />
 
@@ -150,11 +174,12 @@ export const VehicleDetailPage = () => {
                                                     </td>
                                                     <td className="py-3 pl-4 text-right">
                                                         <button
+                                                            disabled={deletingId === m.id}
                                                             onClick={() => handleDeleteMaintenance(m)}
                                                             type="button"
                                                             className="cursor-pointer rounded-lg px-2 py-1 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                         >
-                                                            {deletingId ? 'Apagando...' : 'Apagar'}
+                                                            {deletingId === m.id ? 'Apagando...' : 'Apagar'}
                                                         </button>
                                                     </td>
                                                 </tr>
