@@ -18,6 +18,8 @@ export const VehicleDetailPage = () => {
     const [maintenances, setMaintenances] = useState<Maintenance[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState("")
+    const [deleteError, setDeleteError] = useState("")
+    const [deletingId, setDeletingId] = useState<number | null>(null)
 
     useEffect(() => {
         async function pageMaintenances() {
@@ -42,8 +44,29 @@ export const VehicleDetailPage = () => {
         pageMaintenances()
     }, [id])
 
-    function addMaintenance(newMaintenance: Maintenance){
+    function addMaintenance(newMaintenance: Maintenance) {
         setMaintenances([...maintenances, newMaintenance].sort((a, b) => b.data_servico.localeCompare(a.data_servico)))
+    }
+
+    function deleteMaintenance(id: number){
+        setMaintenances(maintenances.filter((maintenanceId) => maintenanceId.id !== id))
+    }
+
+    async function handleDeleteMaintenance(maintenance: Maintenance){
+        const confirmDeleteMaintenance = confirm(`Tem certeza que deseja apagar o serviço ${maintenance.servico} do dia ${formatDate(maintenance.data_servico)}?`)
+        if(confirmDeleteMaintenance === false) return 
+        setDeleteError("")
+        setDeletingId(maintenance.id)
+
+        try{
+            await axios.delete<Maintenance>(`${API}/maintenances/${maintenance.id}`)
+            deleteMaintenance(maintenance.id)
+        }catch(err){
+            console.error(err)
+            setDeleteError('Erro ao remover o serviço do histórico de manutenções')
+        }finally{
+            setDeletingId(null)
+        }
     }
 
     return (
@@ -83,6 +106,12 @@ export const VehicleDetailPage = () => {
                                 Histórico de manutenções
                             </h2>
 
+                            {deleteError && (
+                                <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                    {deleteError}
+                                </p>
+                            )}
+
                             {maintenances.length === 0 ? (
                                 <p className="text-gray-500">Nenhuma manutenção registrada.</p>
                             ) : (
@@ -94,6 +123,9 @@ export const VehicleDetailPage = () => {
                                                 <th className="py-2 pr-4 font-medium">Serviço</th>
                                                 <th className="py-2 pr-4 font-medium">Km</th>
                                                 <th className="py-2 text-right font-medium">Custo</th>
+                                                <th className="py-2 pl-4 text-right font-medium">
+                                                    <span>Ações</span>
+                                                </th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -115,6 +147,15 @@ export const VehicleDetailPage = () => {
                                                                 style: "currency",
                                                                 currency: "BRL",
                                                             })}
+                                                    </td>
+                                                    <td className="py-3 pl-4 text-right">
+                                                        <button
+                                                            onClick={() => handleDeleteMaintenance(m)}
+                                                            type="button"
+                                                            className="cursor-pointer rounded-lg px-2 py-1 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                        >
+                                                            {deletingId ? 'Apagando...' : 'Apagar'}
+                                                        </button>
                                                     </td>
                                                 </tr>
                                             ))}

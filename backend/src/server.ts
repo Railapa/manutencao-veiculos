@@ -150,6 +150,25 @@ app.get("/vehicles/:id", async (req, res) => {
   }
 });
 
+app.delete("/maintenances/:id", async (req, res) => {
+  try {
+    const [result] = await pool.query<ResultSetHeader>(
+      "DELETE FROM maintenances WHERE id = ?",
+      [req.params.id]
+    );
+
+    if (result.affectedRows === 0) {
+      res.status(404).json({ error: "Manutenção não encontrada" });
+      return;
+    }
+
+    res.status(204).send();
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Erro ao apagar manutenção" });
+  }
+});
+
 app.listen(3000, () => {
   console.log("Servidor rodando em http://localhost:3000");
 });
