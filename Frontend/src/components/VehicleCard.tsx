@@ -1,5 +1,5 @@
 import axios from "axios"
-import type { Vehicle } from "../types"
+import type { Vehicle, VehicleSummary } from "../types"
 import { API } from "../api"
 import { useState } from "react"
 import { VehicleModal } from "./VehicleModal"
@@ -9,10 +9,11 @@ import { Link } from "react-router-dom"
 type VehicleProps = {
   vehicle: Vehicle,
   onDelete: (id: number) => void,
-  onUpdate: (vehicle: Vehicle) => void
+  onUpdate: (vehicle: Vehicle) => void,
+  summary?: VehicleSummary
 }
 
-export const VehicleCard = ({ vehicle, onDelete, onUpdate }: VehicleProps) => {
+export const VehicleCard = ({ vehicle, onDelete, onUpdate, summary }: VehicleProps) => {
 
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState("")
@@ -36,7 +37,7 @@ export const VehicleCard = ({ vehicle, onDelete, onUpdate }: VehicleProps) => {
 
   return (
     <>
-      <article className="rounded-xl border-l-4 border-orange-500 bg-white p-5 shadow-sm">
+      <article className="flex h-full flex-col rounded-xl border-l-4 border-orange-500 bg-white p-5 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">
           {vehicle.marca}
         </p>
@@ -57,11 +58,29 @@ export const VehicleCard = ({ vehicle, onDelete, onUpdate }: VehicleProps) => {
           )}
         </div>
 
+        <div className="mt-4 grid grid-cols-2 gap-4 border-t border-gray-100 pt-4 mb-4">
+          <div>
+            <p className="text-xs text-gray-400">Manutenções</p>
+            <p className="text-lg font-bold text-gray-900">
+              {summary?.total_manutencoes ?? 0}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-400">Total gasto</p>
+            <p className="text-lg font-bold text-gray-900">
+              {(summary?.total_gasto ?? 0).toLocaleString("pt-BR", {
+                style: "currency",
+                currency: "BRL",
+              })}
+            </p>
+          </div>
+        </div>
+
         {deleteError && (
           <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{deleteError}</p>
         )}
 
-        <div className="mt-4 flex justify-end gap-2 border-t border-gray-100 pt-4">
+        <div className="mt-auto flex justify-end gap-2 border-t border-gray-100 pt-4">
           <Link
             to={`/veiculos/${vehicle.id}`}
             className="mr-auto text-sm font-semibold text-orange-600 hover:underline"

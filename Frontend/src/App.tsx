@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import axios from "axios"
 import { VehicleCard } from "./components/VehicleCard"
-import type { Vehicle } from "./types"
+import type { Vehicle, VehicleSummary } from "./types"
 import { VehicleForm } from "./components/VehicleForm"
 import { API } from "./api"
 
@@ -10,11 +10,14 @@ function App() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [summaries, setSummaries] = useState<VehicleSummary[]>([])
 
   useEffect(() => {
     async function callAPI() {
       try {
         const response = await axios.get<Vehicle[]>(`${API}/vehicles`)
+        const responseSumary = await axios.get<VehicleSummary[]>(`${API}/summary`)
+        setSummaries(responseSumary.data)
         setVehicles(response.data)
       } catch (err) {
         setError("Não foi possível carregar os veículos")
@@ -28,19 +31,19 @@ function App() {
   }, [])
 
   function addVehicle(newVehicle: Vehicle){
-    setVehicles([...vehicles, newVehicle])
+    setVehicles((atuais) => [...atuais, newVehicle])
   }
 
   function removeVehicle(id: number){
-    setVehicles(vehicles.filter((vehicleId) => vehicleId.id !== id))
+    setVehicles((atuais) => atuais.filter((item) => item.id !== id))
   }
 
   function updateVehicle(vehicleEdited: Vehicle){
-    setVehicles(
-      vehicles.map((item) => (
+    setVehicles((atuais) => (
+      atuais.map((item) => (
         item.id === vehicleEdited.id ? vehicleEdited : item
       ))
-    )
+    ))
   }
 
   return (
@@ -68,7 +71,7 @@ function App() {
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {vehicles.map((item) => (
-            <VehicleCard vehicle={item} key={item.id} onDelete={removeVehicle} onUpdate={updateVehicle} />
+            <VehicleCard vehicle={item} key={item.id} onDelete={removeVehicle} onUpdate={updateVehicle} summary={summaries.find((s) => s.veiculo_id === item.id)} />
           ))}
         </div>
       </div>

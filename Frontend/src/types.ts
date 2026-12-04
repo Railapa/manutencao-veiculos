@@ -12,5 +12,11 @@ export type Maintenance = {
   servico: string,
   data_servico: string,
   km: number | null,
-  custo: number | null
+  custo: number | null,
+}
+
+export type VehicleSummary = {
+  veiculo_id: number,
+  total_manutencoes: number,
+  total_gasto: number,
 }

@@ -169,6 +169,23 @@ app.delete("/maintenances/:id", async (req, res) => {
   }
 });
 
+app.get("/summary", async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT v.id AS veiculo_id,
+              COUNT(m.id) AS total_manutencoes,
+              COALESCE(SUM(m.custo), 0) AS total_gasto
+       FROM vehicles AS v
+       LEFT JOIN maintenances AS m ON v.id = m.veiculo_id
+       GROUP BY v.id`
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Erro ao gerar resumo" });
+  }
+});
+
 app.listen(3000, () => {
   console.log("Servidor rodando em http://localhost:3000");
 });
