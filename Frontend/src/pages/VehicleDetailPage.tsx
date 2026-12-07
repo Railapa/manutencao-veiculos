@@ -4,12 +4,8 @@ import type { Maintenance, Vehicle } from "../types"
 import axios from "axios"
 import { API } from "../api"
 import { MaintenanceForm } from "../components/MaintenanceForm"
-
-function formatDate(date: string) {
-    const dateSplit = date.split('-')
-    const dateReverse = dateSplit.reverse()
-    return dateReverse.join('/')
-}
+import { ConfirmDialog } from "../components/ConfirmDialog"
+import { formatDate } from "../reminders"
 
 export const VehicleDetailPage = () => {
 
@@ -20,6 +16,7 @@ export const VehicleDetailPage = () => {
     const [error, setError] = useState("")
     const [deleteError, setDeleteError] = useState("")
     const [deletingId, setDeletingId] = useState<number | null>(null)
+    const [pendingDelete, setPendingDelete] = useState<Maintenance | null>(null)
 
     useEffect(() => {
         async function pageMaintenances() {
@@ -45,7 +42,13 @@ export const VehicleDetailPage = () => {
     }, [id])
 
     function addMaintenance(newMaintenance: Maintenance) {
-        setMaintenances((atuais) => [...atuais, newMaintenance].sort((a, b) => b.data_servico.localeCompare(a.data_servico)))
+        setMaintenances((atuais) => [newMaintenance, ...atuais].sort((a, b) => b.data_servico.localeCompare(a.data_servico)))
+        if (newMaintenance.km === null) return
+        setVehicle((atual) => {
+            if (!atual) return atual
+            if (atual.km_atual !== null && atual.km_atual >= newMaintenance.km!) return atual
+            return { ...atual, km_atual: newMaintenance.km }
+        })
     }
 
     function deleteMaintenance(maintenanceId: number) {
@@ -53,8 +56,6 @@ export const VehicleDetailPage = () => {
     }
 
     async function handleDeleteMaintenance(maintenance: Maintenance) {
-        const confirmDeleteMaintenance = confirm(`Tem certeza que deseja apagar o serviço ${maintenance.servico} do dia ${formatDate(maintenance.data_servico)}?`)
-        if (confirmDeleteMaintenance === false) return
         setDeleteError("")
         setDeletingId(maintenance.id)
 
@@ -66,105 +67,93 @@ export const VehicleDetailPage = () => {
             setDeleteError('Erro ao remover o serviço do histórico de manutenções')
         } finally {
             setDeletingId(null)
+            setPendingDelete(null)
         }
     }
 
-    const totalCost = maintenances.reduce((soma, item) => soma + (item.custo ?? 0), 0)
-    const lastDate = maintenances[0]?.data_servico
+    const ordered = [...maintenances].sort((a, b) => b.data_servico.localeCompare(a.data_servico))
+    const totalCost = ordered.reduce((soma, item) => soma + (item.custo ?? 0), 0)
+    const lastDate = ordered[0]?.data_servico
 
     return (
-        <main className="min-h-screen bg-gray-100 px-4 py-8">
-            <div className="mx-auto max-w-4xl">
-                <Link to="/" className="text-sm font-semibold text-orange-600 hover:underline">
+        <main className="page">
+            <div className="shell shell-narrow">
+                <Link to="/" className="back-link">
                     ← Voltar para os veículos
                 </Link>
 
-                {loading && <p className="mt-6 text-gray-500">Carregando...</p>}
+                {loading && <p className="note stack-gap">Carregando a ficha...</p>}
 
                 {error && (
-                    <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+                    <p className="banner stack-gap">
                         {error}
                     </p>
                 )}
 
                 {vehicle && (
                     <>
-                        <header className="mb-8 mt-4">
-                            <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">
-                                {vehicle.marca}
-                            </p>
-                            <h1 className="text-3xl font-bold text-gray-900">{vehicle.modelo}</h1>
-                            <p className="mt-1 text-gray-500">
-                                {vehicle.ano ?? "Ano não informado"} ·{" "}
+                        <header className="identity">
+                            <p className="kicker">{vehicle.marca}</p>
+                            <h1 className="vehicle-title">{vehicle.modelo}</h1>
+                            {vehicle.cliente && <p className="owner">{vehicle.cliente}</p>}
+                            <p className="identity-meta">
+                                {vehicle.ano ?? "Ano não informado"}
+                                {" · "}
                                 {vehicle.km_atual === null
                                     ? "Km não informada"
                                     : `${vehicle.km_atual.toLocaleString("pt-BR")} km`}
                             </p>
                         </header>
 
-                        <section className="mb-8 grid gap-4 sm:grid-cols-3">
-                            <div className="rounded-xl bg-white p-5 shadow-sm">
-                                <p className="text-xs text-gray-400">Total gasto</p>
-                                <p className="text-2xl font-bold text-gray-900">
+                        <section className="stat-strip">
+                            <article>
+                                <span>Total gasto</span>
+                                <strong>
                                     {totalCost.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-                                </p>
-                            </div>
+                                </strong>
+                            </article>
 
-                            <div className="rounded-xl bg-white p-5 shadow-sm">
-                                <p className="text-xs text-gray-400">Manutenções</p>
-                                <p className="text-2xl font-bold text-gray-900">{maintenances.length}</p>
-                            </div>
+                            <article>
+                                <span>Manutenções</span>
+                                <strong>{maintenances.length}</strong>
+                            </article>
 
-                            <div className="rounded-xl bg-white p-5 shadow-sm">
-                                <p className="text-xs text-gray-400">Última manutenção</p>
-                                <p className="text-2xl font-bold text-gray-900">
-                                    {lastDate ? formatDate(lastDate) : "—"}
-                                </p>
-                            </div>
+                            <article>
+                                <span>Última</span>
+                                <strong>{lastDate ? formatDate(lastDate) : "—"}</strong>
+                            </article>
                         </section>
 
                         <MaintenanceForm vehicleId={vehicle.id} onSaved={addMaintenance} />
 
-                        <section className="rounded-xl bg-white p-5 shadow-sm">
-                            <h2 className="mb-4 text-lg font-bold text-gray-900">
-                                Histórico de manutenções
-                            </h2>
+                        <section className="sheet history">
+                            <h2 className="section-title">Histórico</h2>
 
                             {deleteError && (
-                                <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                <p className="banner banner-inset">
                                     {deleteError}
                                 </p>
                             )}
 
-                            {maintenances.length === 0 ? (
-                                <p className="text-gray-500">Nenhuma manutenção registrada.</p>
+                            {ordered.length === 0 ? (
+                                <p className="empty-history">Nenhuma manutenção registrada.</p>
                             ) : (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left text-sm">
+                                <div className="ledger-wrap">
+                                    <table className="ledger">
                                         <thead>
-                                            <tr className="border-b border-gray-200 text-gray-500">
-                                                <th className="py-2 pr-4 font-medium">Data</th>
-                                                <th className="py-2 pr-4 font-medium">Serviço</th>
-                                                <th className="py-2 pr-4 font-medium">Km</th>
-                                                <th className="py-2 text-right font-medium">Custo</th>
-                                                <th className="py-2 pl-4 text-right font-medium">
-                                                    <span>Ações</span>
-                                                </th>
+                                            <tr>
+                                                <th>Data</th>
+                                                <th>Serviço</th>
+                                                <th className="num">Custo</th>
+                                                <th className="num"> </th>
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {maintenances.map((m) => (
-                                                <tr key={m.id} className="border-b border-gray-100 last:border-0">
-                                                    <td className="py-3 pr-4 text-gray-700">
-                                                        {formatDate(m.data_servico)}
-                                                    </td>
-                                                    <td className="py-3 pr-4 font-medium text-gray-900">
-                                                        {m.servico}
-                                                    </td>
-                                                    <td className="py-3 pr-4 text-gray-700">
-                                                        {m.km === null ? "—" : m.km.toLocaleString("pt-BR")}
-                                                    </td>
-                                                    <td className="py-3 text-right text-gray-900">
+                                            {ordered.map((m) => (
+                                                <tr key={m.id}>
+                                                    <td>{formatDate(m.data_servico)}</td>
+                                                    <td className="service-name">{m.servico}</td>
+                                                    <td className="num">
                                                         {m.custo === null
                                                             ? "—"
                                                             : m.custo.toLocaleString("pt-BR", {
@@ -172,14 +161,14 @@ export const VehicleDetailPage = () => {
                                                                 currency: "BRL",
                                                             })}
                                                     </td>
-                                                    <td className="py-3 pl-4 text-right">
+                                                    <td className="num">
                                                         <button
                                                             disabled={deletingId === m.id}
-                                                            onClick={() => handleDeleteMaintenance(m)}
+                                                            onClick={() => setPendingDelete(m)}
                                                             type="button"
-                                                            className="cursor-pointer rounded-lg px-2 py-1 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                            className="btn-text danger"
                                                         >
-                                                            {deletingId === m.id ? 'Apagando...' : 'Apagar'}
+                                                            Apagar
                                                         </button>
                                                     </td>
                                                 </tr>
@@ -192,6 +181,16 @@ export const VehicleDetailPage = () => {
                     </>
                 )}
             </div>
+
+            {pendingDelete && (
+                <ConfirmDialog
+                    title="Apagar esta manutenção?"
+                    message={`${pendingDelete.servico}, lançado em ${formatDate(pendingDelete.data_servico)}.`}
+                    busy={deletingId === pendingDelete.id}
+                    onCancel={() => { if (deletingId === null) setPendingDelete(null) }}
+                    onConfirm={() => handleDeleteMaintenance(pendingDelete)}
+                />
+            )}
         </main>
     )
 }

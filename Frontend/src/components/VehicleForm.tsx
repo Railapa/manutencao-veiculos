@@ -10,6 +10,7 @@ type VehicleFormProps = {
 
 export const VehicleForm = ({ onSaved, vehicle }: VehicleFormProps) => {
 
+    const [client, setClient] = useState(vehicle?.cliente ?? "")
     const [brand, setBrand] = useState(vehicle?.marca ?? "")
     const [model, setModel] = useState(vehicle?.modelo ?? "")
     const [year, setYear] = useState(vehicle?.ano ?? String(vehicle?.ano ?? ""))
@@ -22,6 +23,7 @@ export const VehicleForm = ({ onSaved, vehicle }: VehicleFormProps) => {
         setFormError("")
 
         const objetoAPI = {
+            cliente: client.trim(),
             marca: brand.trim(),
             modelo: model.trim(),
             ano: year === "" ? null : Number(year),
@@ -42,6 +44,7 @@ export const VehicleForm = ({ onSaved, vehicle }: VehicleFormProps) => {
 
             } else {
                 const postAPI = await axios.post<Vehicle>(`${API}/vehicles`, objetoAPI)
+                setClient('')
                 setBrand('')
                 setModel('')
                 setYear('')
@@ -59,69 +62,72 @@ export const VehicleForm = ({ onSaved, vehicle }: VehicleFormProps) => {
     }
 
     return (
-        <form onSubmit={handleSubmit} className={vehicle ? "" : "mb-8 rounded-xl bg-white p-5 shadow-sm"}>
+        <form onSubmit={handleSubmit} className={vehicle ? "form" : "form sheet sheet-sticky"}>
             {!vehicle && (
-                <h2 className="mb-4 text-lg font-bold text-gray-900">Novo veículo</h2>
+                <h2>Novo veículo</h2>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block text-sm font-medium text-gray-700">
+            <div className="fields two">
+                <label className="field span-all">
+                    Cliente
+                    <input
+                        value={client}
+                        onChange={(e) => setClient(e.target.value)}
+                        type="text"
+                        placeholder="Nome do dono"
+                    />
+                </label>
+
+                <label className="field">
                     Marca
                     <input
                         required
                         value={brand}
                         onChange={(e) => setBrand(e.target.value)}
                         type="text"
-                        placeholder="Ex.: Fiat"
-                        className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                        placeholder="Fiat"
                     />
                 </label>
 
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="field">
                     Modelo
                     <input
                         value={model}
                         required
                         onChange={(e) => setModel(e.target.value)}
                         type="text"
-                        placeholder="Ex.: Uno"
-                        className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                        placeholder="Uno"
                     />
                 </label>
 
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="field">
                     Ano
                     <input
                         value={year}
                         onChange={(e) => setYear(e.target.value)}
                         type="number"
-                        placeholder="Ex.: 2012"
-                        className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                        placeholder="2012"
                     />
                 </label>
 
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="field">
                     Quilometragem
                     <input
                         value={mileage}
                         onChange={(e) => setMileage(e.target.value)}
                         type="number"
-                        placeholder="Ex.: 98000"
-                        className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                        placeholder="98000"
                     />
                 </label>
             </div>
 
             {formError && (
-                <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{formError}</p>
+                <p className="banner form-error">{formError}</p>
             )}
 
-            <div className="mt-5 flex justify-end">
-                <button
-                    type="submit"
-                    disabled={saving}
-                    className="rounded-lg bg-orange-500 px-5 py-2 font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:bg-orange-300">
-                    {saving ? "Salvando..." : vehicle ? "Salvar alterações" : "Salvar"}
+            <div className="form-actions">
+                <button type="submit" disabled={saving} className="btn">
+                    {saving ? "Salvando..." : vehicle ? "Salvar alterações" : "Guardar na lista"}
                 </button>
             </div>
         </form>

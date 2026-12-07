@@ -1,9 +1,11 @@
 import axios from "axios"
-import type { Vehicle, VehicleSummary } from "../types"
+import type { ReminderStatus, Vehicle, VehicleSummary } from "../types"
+import { alertSummary } from "../reminders"
 import { API } from "../api"
 import { useState } from "react"
 import { VehicleModal } from "./VehicleModal"
 import { VehicleForm } from "./VehicleForm"
+import { ConfirmDialog } from "./ConfirmDialog"
 import { Link } from "react-router-dom"
 
 type VehicleProps = {
@@ -11,17 +13,17 @@ type VehicleProps = {
   onDelete: (id: number) => void,
   onUpdate: (vehicle: Vehicle) => void,
   summary?: VehicleSummary
+  reminders?: { status: ReminderStatus | null, servico: string }[]
 }
 
-export const VehicleCard = ({ vehicle, onDelete, onUpdate, summary }: VehicleProps) => {
+export const VehicleCard = ({ vehicle, onDelete, onUpdate, summary, reminders = [] }: VehicleProps) => {
 
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState("")
   const [modal, setModal] = useState(false)
+  const [confirming, setConfirming] = useState(false)
 
   async function handleDelete() {
-    const confirmDelete = confirm(`Tem certeza que deseja apagar o veículo ${vehicle.marca} ${vehicle.modelo}? Isso também apagará todas as manutenções deste veículo.`)
-    if (confirmDelete === false) return
     setDeleteError("")
     try {
       setDeleting(true)
@@ -32,84 +34,81 @@ export const VehicleCard = ({ vehicle, onDelete, onUpdate, summary }: VehiclePro
       setDeleteError(`Erro ao apagar o veículo ${vehicle.marca} ${vehicle.modelo}`)
     } finally {
       setDeleting(false)
+      setConfirming(false)
     }
   }
 
+  const alerta = alertSummary(reminders)
+
   return (
     <>
-      <article className="flex h-full flex-col rounded-xl border-l-4 border-orange-500 bg-white p-5 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">
-          {vehicle.marca}
-        </p>
-        <h2 className="text-xl font-bold text-gray-900">{vehicle.modelo}</h2>
-        <p className="text-sm text-gray-500">
-          {vehicle.ano === null ? "Ano não informado" : `Ano ${vehicle.ano}`}
-        </p>
-
-        <div className="mt-4 border-t border-gray-100 pt-4">
-          <p className="text-xs text-gray-400">Quilometragem</p>
-          {vehicle.km_atual === null ? (
-            <p className="text-gray-400">Não informada</p>
-          ) : (
-            <p className="text-2xl font-bold text-gray-900">
-              {vehicle.km_atual.toLocaleString("pt-BR")}{" "}
-              <span className="text-base font-normal text-gray-500">km</span>
-            </p>
-          )}
+      <article className="vehicle">
+        <div className="vehicle-top">
+          <p className="marque">{vehicle.marca}</p>
+          <p className="year">{vehicle.ano === null ? "Ano —" : vehicle.ano}</p>
         </div>
+        <h2 className="model">{vehicle.modelo}</h2>
+        {vehicle.cliente && <p className="owner">{vehicle.cliente}</p>}
 
-        <div className="mt-4 grid grid-cols-2 gap-4 border-t border-gray-100 pt-4 mb-4">
+        <p className="odo">
+          <span>Quilometragem</span>
+          {vehicle.km_atual === null ? (
+            <strong className="empty-value">Não informada</strong>
+          ) : (
+            <strong>
+              {vehicle.km_atual.toLocaleString("pt-BR")}
+              <em>km</em>
+            </strong>
+          )}
+        </p>
+
+        <div className="meta-row">
           <div>
-            <p className="text-xs text-gray-400">Manutenções</p>
-            <p className="text-lg font-bold text-gray-900">
-              {summary?.total_manutencoes ?? 0}
-            </p>
+            <span>Manutenções</span>
+            <strong>{summary?.total_manutencoes ?? 0}</strong>
           </div>
           <div>
-            <p className="text-xs text-gray-400">Total gasto</p>
-            <p className="text-lg font-bold text-gray-900">
+            <span>Total gasto</span>
+            <strong>
               {(summary?.total_gasto ?? 0).toLocaleString("pt-BR", {
                 style: "currency",
                 currency: "BRL",
               })}
-            </p>
+            </strong>
           </div>
         </div>
 
-        {deleteError && (
-          <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{deleteError}</p>
-        )}
+        {alerta && <p className={`card-alert ${alerta.tone}`}>{alerta.text}</p>}
 
-        <div className="mt-auto flex justify-end gap-2 border-t border-gray-100 pt-4">
-          <Link
-            to={`/veiculos/${vehicle.id}`}
-            className="mr-auto text-sm font-semibold text-orange-600 hover:underline"
-          >
+        {deleteError && <p className="banner card-error">{deleteError}</p>}
+
+        <div className="vehicle-actions">
+          <Link to={`/veiculos/${vehicle.id}`} className="text-link">
             Ver manutenções
           </Link>
 
-          <button
-            onClick={() => setModal(true)}
-            type="button"
-            className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold text-gray-600 hover:bg-gray-100"
-          >
+          <button onClick={() => setModal(true)} type="button" className="btn-text">
             Editar
           </button>
 
-          <button
-            onClick={handleDelete}
-            disabled={deleting}
-            type="button"
-            className="rounded-lg px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-          >
-            {deleting ? 'Apagando...' : 'Apagar'}
+          <button onClick={() => setConfirming(true)} disabled={deleting} type="button" className="btn-text danger">
+            Apagar
           </button>
         </div>
       </article>
 
+      {confirming && (
+        <ConfirmDialog
+          title="Apagar este veículo?"
+          message={`${vehicle.marca} ${vehicle.modelo} sai da lista. As manutenções e os prazos dele também são apagados.`}
+          busy={deleting}
+          onCancel={() => { if (!deleting) setConfirming(false) }}
+          onConfirm={handleDelete}
+        />
+      )}
 
       {modal && (
-        <VehicleModal title="Editar Veículo" onClose={() => setModal(false)}>
+        <VehicleModal title="Editar veículo" onClose={() => setModal(false)}>
           <VehicleForm vehicle={vehicle} onSaved={(vehicle) => {
             onUpdate(vehicle)
             setModal(false)
