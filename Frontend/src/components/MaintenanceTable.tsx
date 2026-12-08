@@ -1,8 +1,10 @@
-import { useState, type KeyboardEvent } from "react"
+import { useState } from "react"
 import axios from "axios"
 import { API, readApiError } from "../api"
 import { formatDate } from "../reminders"
 import type { Maintenance, OsStatus } from "../types"
+import { draftsFrom, itemError, itemPayload, itemTotals, MaintenanceItemsEditor } from "./MaintenanceItems"
+import { OsReceipt } from "./OsReceipt"
 import { FORMAS_PAGAMENTO, OS_STATUSES, capitalizeFirst, formatMoney, isOsStatus, osWhatsappLink } from "../workshop"
 
 type MaintenancePatch = {
@@ -10,13 +12,14 @@ type MaintenancePatch = {
   pago?: boolean
   forma_pagamento?: string | null
   observacoes?: string | null
-  valor_pecas?: number
-  valor_mao_de_obra?: number
+  itens?: ReturnType<typeof itemPayload>
 }
 
 type VehicleRef = {
+  cliente: string | null
   marca: string
   modelo: string
+  ano: number | null
   placa: string
   telefone: string | null
 }
@@ -59,6 +62,10 @@ function rowKey(item: Maintenance) {
     item.pago,
     item.forma_pagamento ?? "",
     item.observacoes ?? "",
+    item.itens.map((entry) => `${entry.id}:${entry.descricao}:${entry.tipo}:${entry.quantidade}:${entry.valor_unitario}`).join(","),
+    item.nivel_combustivel ?? "",
+    item.avarias_entrada ?? "",
+    item.checklist_entrada ? JSON.stringify(item.checklist_entrada) : "",
   ].join("|")
 }
 
@@ -81,9 +88,10 @@ function MaintenanceCard({
   const [pago, setPago] = useState(item.pago)
   const [forma, setForma] = useState(item.forma_pagamento ?? "")
   const [obs, setObs] = useState(item.observacoes ?? "")
-  const [pecas, setPecas] = useState(moneyField(item.valor_pecas))
-  const [mao, setMao] = useState(moneyField(item.valor_mao_de_obra))
+  const [drafts, setDrafts] = useState(() => draftsFrom(item.itens))
   const [saving, setSaving] = useState(false)
+  const [savingItems, setSavingItems] = useState(false)
+  const [receipt, setReceipt] = useState(false)
 
   const formas = [...FORMAS_PAGAMENTO] as string[]
   if (item.forma_pagamento && !formas.includes(item.forma_pagamento)) {
@@ -96,17 +104,22 @@ function MaintenanceCard({
     pago,
     forma_pagamento: forma || null,
     observacoes: obs.trim() || null,
-    valor_pecas: Number(pecas) || 0,
-    valor_mao_de_obra: Number(mao) || 0,
   })
+  const savedPayload = JSON.stringify(itemPayload(draftsFrom(item.itens)))
+  const draftPayload = JSON.stringify(itemPayload(drafts))
+  const itemsDirty = savedPayload !== draftPayload
+  const live = itemTotals(drafts)
+  const usandoItens = item.itens.length > 0 || itemPayload(drafts).length > 0
+  const totalPecas = usandoItens ? live.pecas : item.valor_pecas
+  const totalMao = usandoItens ? live.mao : item.valor_mao_de_obra
+  const totalGeral = usandoItens ? live.geral : (item.custo ?? item.valor_pecas + item.valor_mao_de_obra)
 
   function revert() {
     setStatus(item.status)
     setPago(item.pago)
     setForma(item.forma_pagamento ?? "")
     setObs(item.observacoes ?? "")
-    setPecas(moneyField(item.valor_pecas))
-    setMao(moneyField(item.valor_mao_de_obra))
+    setDrafts(draftsFrom(item.itens))
   }
 
   async function save(patch: MaintenancePatch) {
@@ -129,22 +142,23 @@ function MaintenanceCard({
     void save({ observacoes: next || null })
   }
 
-  function commitMoney() {
-    const nextPecas = pecas.trim() === "" ? 0 : Number(pecas)
-    const nextMao = mao.trim() === "" ? 0 : Number(mao)
-    if (!Number.isFinite(nextPecas) || nextPecas < 0 || !Number.isFinite(nextMao) || nextMao < 0) {
-      onError("Os valores não podem ser negativos")
-      revert()
+  async function saveItems() {
+    const erro = itemError(drafts)
+    if (erro) {
+      onError(erro)
       return
     }
-    if (nextPecas === Number(item.valor_pecas) && nextMao === Number(item.valor_mao_de_obra)) return
-    void save({ valor_pecas: nextPecas, valor_mao_de_obra: nextMao })
-  }
-
-  function onEnter(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
-    if (event.key === "Enter" && event.currentTarget.tagName !== "TEXTAREA") {
-      event.preventDefault()
-      event.currentTarget.blur()
+    setSavingItems(true)
+    try {
+      const response = await axios.patch<Maintenance>(`${API}/maintenances/${item.id}`, {
+        itens: itemPayload(drafts),
+      })
+      onUpdated(response.data)
+    } catch (err) {
+      onError(readApiError(err, "Não foi possível atualizar os itens da ordem de serviço."))
+      console.error(err)
+    } finally {
+      setSavingItems(false)
     }
   }
 
@@ -187,6 +201,9 @@ function MaintenanceCard({
               Enviar OS no WhatsApp
             </a>
           )}
+          <button type="button" className="btn-text" onClick={() => setReceipt(true)}>
+            Imprimir / PDF
+          </button>
           <button
             disabled={deleting || saving}
             onClick={() => onDelete(item)}
@@ -214,37 +231,17 @@ function MaintenanceCard({
 
         <div className="os-side">
           <div className="os-values">
-            <label>
-              Peças
-              <input
-                className="cell-money"
-                type="number"
-                min="0"
-                step="0.01"
-                value={pecas}
-                aria-label={`Peças de ${item.servico}`}
-                onChange={(event) => setPecas(event.target.value)}
-                onBlur={commitMoney}
-                onKeyDown={onEnter}
-              />
-            </label>
-            <label>
-              Mão de obra
-              <input
-                className="cell-money"
-                type="number"
-                min="0"
-                step="0.01"
-                value={mao}
-                aria-label={`Mão de obra de ${item.servico}`}
-                onChange={(event) => setMao(event.target.value)}
-                onBlur={commitMoney}
-                onKeyDown={onEnter}
-              />
-            </label>
+            <div className="os-total">
+              <span>Total peças</span>
+              <strong className="mono">{formatMoney(totalPecas)}</strong>
+            </div>
+            <div className="os-total">
+              <span>Total mão de obra</span>
+              <strong className="mono">{formatMoney(totalMao)}</strong>
+            </div>
             <div className="os-total">
               <span>Total</span>
-              <strong className="mono">{item.custo === null ? "—" : formatMoney(item.custo)}</strong>
+              <strong className="mono">{formatMoney(totalGeral)}</strong>
             </div>
           </div>
 
@@ -281,10 +278,47 @@ function MaintenanceCard({
           </div>
         </div>
       </div>
+
+      <MaintenanceItemsEditor
+        items={drafts}
+        onChange={setDrafts}
+        onSave={() => { void saveItems() }}
+        saving={savingItems}
+        dirty={itemsDirty}
+      />
+
+      <EntrySummary
+        fuel={item.nivel_combustivel}
+        checklist={item.checklist_entrada}
+        damages={item.avarias_entrada}
+      />
+      {receipt && <OsReceipt item={item} vehicle={vehicle} onClose={() => setReceipt(false)} />}
     </article>
   )
 }
 
-function moneyField(value: number) {
-  return Number(value).toFixed(2)
+function EntrySummary({
+  fuel,
+  checklist,
+  damages,
+}: {
+  fuel: string | null
+  checklist: Maintenance["checklist_entrada"]
+  damages: string | null
+}) {
+  const marks = [
+    checklist?.estepe ? "Estepe" : "",
+    checklist?.macaco ? "Macaco / Chave de roda" : "",
+    checklist?.documentos ? "Documentos" : "",
+    checklist?.pertences ? "Pertences retirados" : "",
+  ].filter(Boolean)
+  if (!fuel && marks.length === 0 && !damages) return null
+
+  return (
+    <div className="entry-summary">
+      {fuel && <span className="quiet-pill">Combustível {fuel}</span>}
+      {marks.map((mark) => <span className="quiet-pill" key={mark}>{mark}</span>)}
+      {damages && <p className="entry-damage">{damages}</p>}
+    </div>
+  )
 }

@@ -1,8 +1,9 @@
 import { useState, type SubmitEvent } from "react"
 import axios from "axios"
 import { API, readApiError } from "../api"
-import type { Maintenance, OsStatus } from "../types"
-import { FORMAS_PAGAMENTO, OS_STATUSES, formatMoney } from "../workshop"
+import type { ChecklistEntrada, Maintenance, OsStatus } from "../types"
+import { FUEL_LEVELS, MaintenanceItemsEditor, emptyItem, itemError, itemPayload, type ItemDraft } from "./MaintenanceItems"
+import { FORMAS_PAGAMENTO, OS_STATUSES } from "../workshop"
 
 type MaintenanceFormProps = {
   vehicleId: number
@@ -20,8 +21,15 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
   const [service, setService] = useState("")
   const [date, setDate] = useState(todayISO)
   const [km, setKm] = useState("")
-  const [parts, setParts] = useState("")
-  const [labor, setLabor] = useState("")
+  const [items, setItems] = useState<ItemDraft[]>([emptyItem()])
+  const [fuel, setFuel] = useState("")
+  const [checklist, setChecklist] = useState<ChecklistEntrada>({
+    estepe: false,
+    macaco: false,
+    documentos: false,
+    pertences: false,
+  })
+  const [damages, setDamages] = useState("")
   const [nextDate, setNextDate] = useState("")
   const [intervalKm, setIntervalKm] = useState("")
   const [notes, setNotes] = useState("")
@@ -30,10 +38,6 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
   const [method, setMethod] = useState("")
   const [formError, setFormError] = useState("")
   const [saving, setSaving] = useState(false)
-
-  const partsValue = parts.trim() === "" ? 0 : Number(parts)
-  const laborValue = labor.trim() === "" ? 0 : Number(labor)
-  const preview = (Number.isFinite(partsValue) ? partsValue : 0) + (Number.isFinite(laborValue) ? laborValue : 0)
 
   function edit<T>(setter: (value: T) => void) {
     return (value: T) => {
@@ -54,9 +58,8 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
     if (kmServico !== null && (!Number.isInteger(kmServico) || kmServico < 0)) {
       return setFormError("Quilometragem do serviço inválida")
     }
-    if (!Number.isFinite(partsValue) || partsValue < 0 || !Number.isFinite(laborValue) || laborValue < 0) {
-      return setFormError("Os valores não podem ser negativos")
-    }
+    const itensErro = itemError(items)
+    if (itensErro) return setFormError(itensErro)
     if (intervalo !== null && (!Number.isInteger(intervalo) || intervalo <= 0)) {
       return setFormError("Intervalo em km inválido")
     }
@@ -67,8 +70,10 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
         servico: service.trim(),
         data_servico: date,
         km: kmServico,
-        valor_pecas: parts.trim() === "" ? 0 : partsValue,
-        valor_mao_de_obra: labor.trim() === "" ? 0 : laborValue,
+        itens: itemPayload(items),
+        nivel_combustivel: fuel || null,
+        checklist_entrada: checklist,
+        avarias_entrada: damages.trim() || null,
         proxima_data: nextDate || null,
         intervalo_km: intervalo,
         observacoes: notes.trim() || null,
@@ -79,8 +84,10 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
       setService("")
       setDate(todayISO())
       setKm("")
-      setParts("")
-      setLabor("")
+      setItems([emptyItem()])
+      setFuel("")
+      setChecklist({ estepe: false, macaco: false, documentos: false, pertences: false })
+      setDamages("")
       setNextDate("")
       setIntervalKm("")
       setNotes("")
@@ -107,7 +114,7 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
             value={service}
             onChange={(event) => edit(setService)(event.target.value)}
             type="text"
-            placeholder="Troca de óleo e filtro"
+            placeholder="Revisão 10.000 km"
           />
         </label>
 
@@ -148,36 +155,58 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
           </select>
         </label>
 
-        <label className="field">
-          Peças (R$)
-          <input
-            className="input-mono"
-            value={parts}
-            onChange={(event) => edit(setParts)(event.target.value)}
-            type="number"
-            min="0"
-            step="0.01"
-            placeholder="0"
+        <div className="span-all">
+          <MaintenanceItemsEditor
+            items={items}
+            onChange={(next) => {
+              setFormError("")
+              setItems(next)
+            }}
           />
-        </label>
-
-        <label className="field">
-          Mão de obra (R$)
-          <input
-            className="input-mono"
-            value={labor}
-            onChange={(event) => edit(setLabor)(event.target.value)}
-            type="number"
-            min="0"
-            step="0.01"
-            placeholder="0"
-          />
-        </label>
-
-        <div className="cost-preview span-all">
-          <span>Custo da OS</span>
-          <strong>{formatMoney(preview)}</strong>
         </div>
+
+        <details className="vistoria span-all">
+          <summary>Vistoria de entrada (opcional)</summary>
+          <div className="vistoria-body">
+            <label className="field">
+              Nível de combustível
+              <select value={fuel} onChange={(event) => edit(setFuel)(event.target.value)}>
+                <option value="">Não informado</option>
+                {FUEL_LEVELS.map((level) => (
+                  <option key={level} value={level}>{level}</option>
+                ))}
+              </select>
+            </label>
+            <div className="vistoria-checks">
+              <label className="field check">
+                <input type="checkbox" checked={checklist.estepe} onChange={(event) => edit(setChecklist)({ ...checklist, estepe: event.target.checked })} />
+                Estepe
+              </label>
+              <label className="field check">
+                <input type="checkbox" checked={checklist.macaco} onChange={(event) => edit(setChecklist)({ ...checklist, macaco: event.target.checked })} />
+                Macaco / Chave de roda
+              </label>
+              <label className="field check">
+                <input type="checkbox" checked={checklist.documentos} onChange={(event) => edit(setChecklist)({ ...checklist, documentos: event.target.checked })} />
+                Documentos
+              </label>
+              <label className="field check">
+                <input type="checkbox" checked={checklist.pertences} onChange={(event) => edit(setChecklist)({ ...checklist, pertences: event.target.checked })} />
+                Pertences retirados
+              </label>
+            </div>
+            <label className="field span-all">
+              Avarias pré-existentes
+              <input
+                value={damages}
+                onChange={(event) => edit(setDamages)(event.target.value)}
+                type="text"
+                maxLength={500}
+                placeholder="Risco na porta direita"
+              />
+            </label>
+          </div>
+        </details>
 
         <p className="group-label">Próxima revisão</p>
 

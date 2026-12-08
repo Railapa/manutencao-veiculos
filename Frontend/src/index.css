@@ -867,6 +867,110 @@ h2 {
   color: var(--color-muted);
 }
 
+.item-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.item-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.item-editor-head .group-label { margin: 0; }
+
+.item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.item-row {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1.7fr) 11rem 5.5rem 9rem auto;
+  gap: 12px 16px;
+  align-items: end;
+}
+
+.item-remove { align-self: end; margin-bottom: 0.35rem; }
+
+.item-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+}
+
+.item-totals span {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.item-totals strong {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 1.12rem;
+}
+
+.vistoria {
+  padding: 1rem 1.1rem 1.15rem;
+  background: #f8fafc;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+}
+
+.vistoria summary {
+  color: var(--color-muted);
+  font-size: 0.92rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.vistoria-body {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) 1fr;
+  gap: 16px 24px;
+  margin-top: 16px;
+}
+
+.vistoria-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 20px;
+  align-content: end;
+}
+
+.entry-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.quiet-pill {
+  display: inline-flex;
+  padding: 0.22rem 0.6rem;
+  color: var(--color-muted);
+  background: #f1f5f9;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.entry-damage {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.92rem;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -946,7 +1050,12 @@ h2 {
 }
 
 @media (max-width: 860px) {
-  .os-body { grid-template-columns: 1fr; }
+  .os-body,
+  .vistoria-body { grid-template-columns: 1fr; }
+
+  .item-row { grid-template-columns: 1fr 1fr; }
+
+  .vistoria-checks { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 719px) {
@@ -962,4 +1071,184 @@ h2 {
   .vehicle-bottom { flex-direction: column; align-items: stretch; }
 
   .vehicle-actions { justify-content: flex-start; }
+}
+
+.print-backdrop {
+  align-items: flex-start;
+  overflow: auto;
+  padding: 1.5rem 1rem 2.5rem;
+}
+
+.print-modal {
+  width: min(210mm, 100%);
+  max-height: none;
+  padding: 1rem;
+  background: #e8eef5;
+  box-shadow: 0 24px 48px -24px rgba(15, 23, 42, 0.45);
+}
+
+.print-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.print-sheet {
+  background: #fff;
+  color: #0f172a;
+  padding: 14mm 14mm 16mm;
+}
+
+.print-shop {
+  margin: 0;
+  color: #ea580c;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.print-head h1 {
+  margin: 0.2rem 0 0;
+  font-size: 1.55rem;
+  letter-spacing: 0.03em;
+}
+
+.print-meta {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0.45rem 0 0;
+  color: #475569;
+}
+
+.print-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 1.25rem 1.5rem;
+  align-items: start;
+  margin-top: 1.35rem;
+  padding-top: 1rem;
+  border-top: 2px solid #0f172a;
+}
+
+.print-sheet h2 {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.print-sheet p { margin: 0.15rem 0; }
+
+.print-block { margin-top: 1.25rem; }
+
+.print-table {
+  width: 100%;
+  margin-top: 0.35rem;
+  border-collapse: collapse;
+}
+
+.print-table th,
+.print-table td {
+  padding: 0.5rem 0.35rem;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.print-table th {
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.print-table .num { text-align: right; }
+
+.print-summary {
+  width: min(100%, 24rem);
+  margin-top: 1rem;
+  margin-left: auto;
+}
+
+.print-summary span { white-space: nowrap; }
+
+.print-summary p {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 0.28rem 0;
+}
+
+.print-grand {
+  margin-top: 0.2rem;
+  padding-top: 0.5rem;
+  border-top: 2px solid #0f172a;
+  font-size: 1.05rem;
+}
+
+.print-signs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem;
+  margin-top: 3.75rem;
+}
+
+.print-signs span {
+  display: block;
+  margin-bottom: 0.45rem;
+  border-top: 1px solid #0f172a;
+}
+
+.print-signs p {
+  margin: 0;
+  color: #475569;
+  font-size: 0.88rem;
+}
+
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  body::before { display: none !important; }
+
+  #root { display: none !important; }
+
+  .print-actions { display: none !important; }
+
+  .print-backdrop,
+  .print-modal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    overflow: visible !important;
+    width: auto !important;
+    max-height: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .print-sheet {
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .plate {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
+@media (max-width: 719px) {
+  .print-grid,
+  .print-signs { grid-template-columns: 1fr; }
 }

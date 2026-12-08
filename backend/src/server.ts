@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import type { PoolConnection } from "mysql2/promise";
 import { pool } from "./db.js";
 
 const app = express();
@@ -11,6 +12,23 @@ const OS_STATUS = ["orcamento", "aprovado", "em_execucao", "pronto", "entregue"]
 type OsStatus = (typeof OS_STATUS)[number];
 
 const FORMAS = ["Dinheiro", "PIX", "Débito", "Crédito", "Boleto", "Transferência"];
+const COMBUSTIVEL = ["Reserva", "1/4", "1/2", "3/4", "Cheio"];
+const ITEM_TIPOS = ["peca", "mao_de_obra"] as const;
+type ItemTipo = (typeof ITEM_TIPOS)[number];
+
+type ItemInput = {
+  descricao: string;
+  tipo: ItemTipo;
+  quantidade: number;
+  valor_unitario: number;
+};
+
+type ChecklistEntrada = {
+  estepe: boolean;
+  macaco: boolean;
+  documentos: boolean;
+  pertences: boolean;
+};
 
 const VEHICLE_COLUMNS = "id, cliente, placa, telefone, marca, modelo, ano, km_atual";
 const MAINTENANCE_COLUMNS = [
@@ -28,6 +46,9 @@ const MAINTENANCE_COLUMNS = [
   "observacoes",
   "pago",
   "forma_pagamento",
+  "nivel_combustivel",
+  "checklist_entrada",
+  "avarias_entrada",
 ].join(", ");
 
 type MaintenanceRow = RowDataPacket & {
@@ -45,6 +66,18 @@ type MaintenanceRow = RowDataPacket & {
   observacoes: string | null;
   pago: number | boolean | string;
   forma_pagamento: string | null;
+  nivel_combustivel: string | null;
+  checklist_entrada: unknown;
+  avarias_entrada: string | null;
+};
+
+type ItemRow = RowDataPacket & {
+  id: number;
+  maintenance_id: number;
+  descricao: string;
+  tipo: ItemTipo;
+  quantidade: number;
+  valor_unitario: number | string;
 };
 
 type SummaryRow = RowDataPacket & {
@@ -183,6 +216,90 @@ function asBool(value: number | boolean | string) {
   return value === true || value === 1 || value === "1";
 }
 
+function roundMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function parseItens(value: unknown): ItemInput[] | "absent" | "invalid" {
+  if (value === undefined) return "absent";
+  if (!Array.isArray(value)) return "invalid";
+
+  const items: ItemInput[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return "invalid";
+    const row = entry as Record<string, unknown>;
+    const descricao = typeof row.descricao === "string" ? row.descricao.trim() : "";
+    if (!descricao || descricao.length > 150) return "invalid";
+    if (typeof row.tipo !== "string" || !(ITEM_TIPOS as readonly string[]).includes(row.tipo)) return "invalid";
+    const quantidade = row.quantidade === undefined || row.quantidade === "" ? 1 : Number(row.quantidade);
+    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 9999) return "invalid";
+    if (row.valor_unitario === undefined || row.valor_unitario === null || row.valor_unitario === "") return "invalid";
+    const valor_unitario = parseMoney(row.valor_unitario, 0);
+    if (valor_unitario === "invalid") return "invalid";
+    items.push({
+      descricao,
+      tipo: row.tipo as ItemTipo,
+      quantidade,
+      valor_unitario,
+    });
+  }
+  return items;
+}
+
+function totalsFromItems(items: ItemInput[]) {
+  let valor_pecas = 0;
+  let valor_mao_de_obra = 0;
+  for (const item of items) {
+    const linha = roundMoney(item.quantidade * item.valor_unitario);
+    if (item.tipo === "peca") valor_pecas += linha;
+    else valor_mao_de_obra += linha;
+  }
+  valor_pecas = roundMoney(valor_pecas);
+  valor_mao_de_obra = roundMoney(valor_mao_de_obra);
+  return {
+    valor_pecas,
+    valor_mao_de_obra,
+    custo: roundMoney(valor_pecas + valor_mao_de_obra),
+  };
+}
+
+function parseCombustivel(value: unknown): string | null | "invalid" {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string" || !COMBUSTIVEL.includes(value)) return "invalid";
+  return value;
+}
+
+function parseChecklist(value: unknown): ChecklistEntrada | null | "invalid" {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "object" || Array.isArray(value)) return "invalid";
+  const row = value as Record<string, unknown>;
+  const keys = ["estepe", "macaco", "documentos", "pertences"] as const;
+  const checklist: ChecklistEntrada = {
+    estepe: false,
+    macaco: false,
+    documentos: false,
+    pertences: false,
+  };
+  for (const key of keys) {
+    if (!(key in row) || row[key] === undefined) continue;
+    if (typeof row[key] !== "boolean") return "invalid";
+    checklist[key] = row[key];
+  }
+  if (!checklist.estepe && !checklist.macaco && !checklist.documentos && !checklist.pertences) return null;
+  return checklist;
+}
+
+function storedChecklist(value: unknown): ChecklistEntrada | null {
+  if (value === null || value === undefined) return null;
+  try {
+    const parsed = typeof value === "string" ? JSON.parse(value) as unknown : value;
+    const checklist = parseChecklist(parsed);
+    return checklist === "invalid" ? null : checklist;
+  } catch {
+    return null;
+  }
+}
+
 function mapMaintenance(row: MaintenanceRow) {
   const valor_pecas = asNumber(row.valor_pecas);
   const valor_mao_de_obra = asNumber(row.valor_mao_de_obra);
@@ -201,7 +318,70 @@ function mapMaintenance(row: MaintenanceRow) {
     observacoes: row.observacoes,
     pago: asBool(row.pago),
     forma_pagamento: row.forma_pagamento,
+    nivel_combustivel: row.nivel_combustivel,
+    checklist_entrada: storedChecklist(row.checklist_entrada),
+    avarias_entrada: row.avarias_entrada,
+    itens: [] as Array<{
+      id: number;
+      descricao: string;
+      tipo: ItemTipo;
+      quantidade: number;
+      valor_unitario: number;
+    }>,
   };
+}
+
+async function withTransaction<T>(work: (conn: PoolConnection) => Promise<T>) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await work(conn);
+    await conn.commit();
+    return result;
+  } catch (error) {
+    await conn.rollback();
+    throw error;
+  } finally {
+    conn.release();
+  }
+}
+
+async function insertItems(conn: PoolConnection, maintenanceId: number, items: ItemInput[]) {
+  for (const item of items) {
+    await conn.query(
+      `INSERT INTO maintenance_items (maintenance_id, descricao, tipo, quantidade, valor_unitario)
+       VALUES (?, ?, ?, ?, ?)`,
+      [maintenanceId, item.descricao, item.tipo, item.quantidade, item.valor_unitario],
+    );
+  }
+}
+
+async function attachItems<T extends { id: number }>(rows: T[]) {
+  if (rows.length === 0) return rows;
+  const ids = rows.map((row) => row.id);
+  const [items] = await pool.query<ItemRow[]>(
+    `SELECT id, maintenance_id, descricao, tipo, quantidade, valor_unitario
+     FROM maintenance_items
+     WHERE maintenance_id IN (${ids.map(() => "?").join(", ")})
+     ORDER BY id`,
+    ids,
+  );
+  const grouped = new Map<number, ItemRow[]>();
+  for (const item of items) {
+    const list = grouped.get(item.maintenance_id) ?? [];
+    list.push(item);
+    grouped.set(item.maintenance_id, list);
+  }
+  return rows.map((row) => ({
+    ...row,
+    itens: (grouped.get(row.id) ?? []).map((item) => ({
+      id: item.id,
+      descricao: item.descricao,
+      tipo: item.tipo,
+      quantidade: Number(item.quantidade),
+      valor_unitario: asNumber(item.valor_unitario),
+    })),
+  }));
 }
 
 app.get("/vehicles", async (_req, res) => {
@@ -372,7 +552,7 @@ app.get("/maintenances", async (_req, res) => {
     const [rows] = await pool.query<MaintenanceRow[]>(
       `SELECT ${MAINTENANCE_COLUMNS} FROM maintenances ORDER BY data_servico DESC, id DESC`,
     );
-    res.json(rows.map(mapMaintenance));
+    res.json(await attachItems(rows.map(mapMaintenance)));
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Erro ao listar manutenções" });
@@ -391,7 +571,7 @@ app.get("/vehicles/:id/maintenances", async (req, res) => {
       `SELECT ${MAINTENANCE_COLUMNS} FROM maintenances WHERE veiculo_id = ? ORDER BY data_servico DESC, id DESC`,
       [id],
     );
-    res.json(rows.map(mapMaintenance));
+    res.json(await attachItems(rows.map(mapMaintenance)));
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Erro ao listar manutenções" });
@@ -411,12 +591,16 @@ app.post("/vehicles/:id/maintenances", async (req, res) => {
   const km = parseKm(body.km);
   const proxima_data = parseDate(body.proxima_data, false);
   const intervalo_km = parseIntervalo(body.intervalo_km);
-  const valor_pecas = parseMoney(body.valor_pecas, 0);
-  const valor_mao_de_obra = parseMoney(body.valor_mao_de_obra, 0);
+  const itens = parseItens(body.itens);
+  const valorInformadoPecas = parseMoney(body.valor_pecas, 0);
+  const valorInformadoMao = parseMoney(body.valor_mao_de_obra, 0);
   const observacoes = parseNotes(body.observacoes);
   const status = body.status === undefined ? "orcamento" : parseStatus(body.status);
   const pago = body.pago === undefined ? false : parseBool(body.pago);
   const forma_pagamento = parseForma(body.forma_pagamento);
+  const nivel_combustivel = parseCombustivel(body.nivel_combustivel);
+  const checklist_entrada = parseChecklist(body.checklist_entrada);
+  const avarias_entrada = parseNotes(body.avarias_entrada);
 
   if (!servico || servico.length > 100) {
     res.status(400).json({ error: "Informe o serviço" });
@@ -438,11 +622,15 @@ app.post("/vehicles/:id/maintenances", async (req, res) => {
     res.status(400).json({ error: "Intervalo em km inválido" });
     return;
   }
-  if (valor_pecas === "invalid" || valor_mao_de_obra === "invalid") {
+  if (itens === "invalid") {
+    res.status(400).json({ error: "Há um item inválido na ordem de serviço" });
+    return;
+  }
+  if (valorInformadoPecas === "invalid" || valorInformadoMao === "invalid") {
     res.status(400).json({ error: "Os valores não podem ser negativos" });
     return;
   }
-  if (observacoes === "invalid") {
+  if (observacoes === "invalid" || avarias_entrada === "invalid") {
     res.status(400).json({ error: "Observações inválidas" });
     return;
   }
@@ -450,31 +638,50 @@ app.post("/vehicles/:id/maintenances", async (req, res) => {
     res.status(400).json({ error: "Status ou pagamento inválido" });
     return;
   }
+  if (nivel_combustivel === "invalid" || checklist_entrada === "invalid") {
+    res.status(400).json({ error: "Vistoria de entrada inválida" });
+    return;
+  }
 
-  const custo = Math.round((valor_pecas + valor_mao_de_obra + Number.EPSILON) * 100) / 100;
+  const totais = itens === "absent"
+    ? {
+      valor_pecas: valorInformadoPecas,
+      valor_mao_de_obra: valorInformadoMao,
+      custo: roundMoney(valorInformadoPecas + valorInformadoMao),
+    }
+    : totalsFromItems(itens);
+  const itensSalvos = itens === "absent" ? [] : itens;
 
   try {
-    const [result] = await pool.query<ResultSetHeader>(
-      `INSERT INTO maintenances (
-         veiculo_id, servico, data_servico, km, custo, proxima_data, intervalo_km,
-         status, valor_pecas, valor_mao_de_obra, observacoes, pago, forma_pagamento
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        servico,
-        data_servico,
-        km,
-        custo,
-        proxima_data,
-        intervalo_km,
-        status,
-        valor_pecas,
-        valor_mao_de_obra,
-        observacoes,
-        pago ? 1 : 0,
-        forma_pagamento,
-      ],
-    );
+    const result = await withTransaction(async (conn) => {
+      const [created] = await conn.query<ResultSetHeader>(
+        `INSERT INTO maintenances (
+           veiculo_id, servico, data_servico, km, custo, proxima_data, intervalo_km,
+           status, valor_pecas, valor_mao_de_obra, observacoes, pago, forma_pagamento,
+           nivel_combustivel, checklist_entrada, avarias_entrada
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          servico,
+          data_servico,
+          km,
+          totais.custo,
+          proxima_data,
+          intervalo_km,
+          status,
+          totais.valor_pecas,
+          totais.valor_mao_de_obra,
+          observacoes,
+          pago ? 1 : 0,
+          forma_pagamento,
+          nivel_combustivel,
+          checklist_entrada ? JSON.stringify(checklist_entrada) : null,
+          avarias_entrada,
+        ],
+      );
+      await insertItems(conn, created.insertId, itensSalvos);
+      return created;
+    });
 
     if (typeof km === "number") {
       await pool.query(
@@ -488,7 +695,12 @@ app.post("/vehicles/:id/maintenances", async (req, res) => {
       res.status(500).json({ error: "Erro ao cadastrar manutenção" });
       return;
     }
-    res.status(201).json(mapMaintenance(created));
+    const [presented] = await attachItems([mapMaintenance(created)]);
+    if (!presented) {
+      res.status(500).json({ error: "Erro ao cadastrar manutenção" });
+      return;
+    }
+    res.status(201).json(presented);
   } catch (error) {
     if (mysqlCode(error) === "ER_NO_REFERENCED_ROW_2") {
       res.status(404).json({ error: "Veículo não encontrado" });
@@ -507,7 +719,18 @@ app.patch("/maintenances/:id", async (req, res) => {
   }
 
   const body = asBody(req.body);
-  const editable = ["status", "pago", "forma_pagamento", "observacoes", "valor_pecas", "valor_mao_de_obra"];
+  const editable = [
+    "status",
+    "pago",
+    "forma_pagamento",
+    "observacoes",
+    "valor_pecas",
+    "valor_mao_de_obra",
+    "itens",
+    "nivel_combustivel",
+    "checklist_entrada",
+    "avarias_entrada",
+  ];
   if (!editable.some((key) => key in body)) {
     res.status(400).json({ error: "Nada para atualizar" });
     return;
@@ -522,6 +745,7 @@ app.patch("/maintenances/:id", async (req, res) => {
 
     const sets: string[] = [];
     const params: Array<string | number | null> = [];
+    let itensParaSalvar: ItemInput[] | null = null;
 
     if ("status" in body) {
       const parsed = parseStatus(body.status);
@@ -563,7 +787,17 @@ app.patch("/maintenances/:id", async (req, res) => {
       params.push(parsed);
     }
 
-    if ("valor_pecas" in body || "valor_mao_de_obra" in body) {
+    if ("itens" in body) {
+      const itens = parseItens(body.itens);
+      if (itens === "invalid" || itens === "absent") {
+        res.status(400).json({ error: "Há um item inválido na ordem de serviço" });
+        return;
+      }
+      const totais = totalsFromItems(itens);
+      sets.push("valor_pecas = ?", "valor_mao_de_obra = ?", "custo = ?");
+      params.push(totais.valor_pecas, totais.valor_mao_de_obra, totais.custo);
+      itensParaSalvar = itens;
+    } else if ("valor_pecas" in body || "valor_mao_de_obra" in body) {
       const valor_pecas = "valor_pecas" in body
         ? parseMoney(body.valor_pecas, 0)
         : asNumber(current.valor_pecas);
@@ -574,22 +808,68 @@ app.patch("/maintenances/:id", async (req, res) => {
         res.status(400).json({ error: "Os valores não podem ser negativos" });
         return;
       }
-      const custo = Math.round((valor_pecas + valor_mao_de_obra + Number.EPSILON) * 100) / 100;
+      const custo = roundMoney(valor_pecas + valor_mao_de_obra);
       sets.push("valor_pecas = ?", "valor_mao_de_obra = ?", "custo = ?");
       params.push(valor_pecas, valor_mao_de_obra, custo);
     }
 
-    await pool.query(
-      `UPDATE maintenances SET ${sets.join(", ")} WHERE id = ?`,
-      [...params, id],
-    );
+    if ("nivel_combustivel" in body) {
+      const parsed = parseCombustivel(body.nivel_combustivel);
+      if (parsed === "invalid") {
+        res.status(400).json({ error: "Nível de combustível inválido" });
+        return;
+      }
+      sets.push("nivel_combustivel = ?");
+      params.push(parsed);
+    }
+
+    if ("checklist_entrada" in body) {
+      const parsed = parseChecklist(body.checklist_entrada);
+      if (parsed === "invalid") {
+        res.status(400).json({ error: "Vistoria de entrada inválida" });
+        return;
+      }
+      sets.push("checklist_entrada = ?");
+      params.push(parsed ? JSON.stringify(parsed) : null);
+    }
+
+    if ("avarias_entrada" in body) {
+      const parsed = parseNotes(body.avarias_entrada);
+      if (parsed === "invalid") {
+        res.status(400).json({ error: "Avarias inválidas" });
+        return;
+      }
+      sets.push("avarias_entrada = ?");
+      params.push(parsed);
+    }
+
+    if (sets.length === 0) {
+      res.status(400).json({ error: "Nada para atualizar" });
+      return;
+    }
+
+    await withTransaction(async (conn) => {
+      await conn.query(
+        `UPDATE maintenances SET ${sets.join(", ")} WHERE id = ?`,
+        [...params, id],
+      );
+      if (itensParaSalvar) {
+        await conn.query("DELETE FROM maintenance_items WHERE maintenance_id = ?", [id]);
+        await insertItems(conn, Number(id), itensParaSalvar);
+      }
+    });
 
     const updated = await selectMaintenance(id);
     if (!updated) {
       res.status(404).json({ error: "Manutenção não encontrada" });
       return;
     }
-    res.json(mapMaintenance(updated));
+    const [presented] = await attachItems([mapMaintenance(updated)]);
+    if (!presented) {
+      res.status(404).json({ error: "Manutenção não encontrada" });
+      return;
+    }
+    res.json(presented);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Erro ao atualizar manutenção" });

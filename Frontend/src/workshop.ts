@@ -117,8 +117,16 @@ export function osWhatsappLink(
     `${capitalizeFirst(vehicle.marca)} ${capitalizeFirst(vehicle.modelo)} - ${vehicle.placa}`,
     `Serviço: ${capitalizeFirst(item.servico)}`,
     `Diagnóstico: ${item.observacoes?.trim() || "—"}`,
-    `Peças: ${formatMoney(item.valor_pecas)}`,
-    `Mão de obra: ${formatMoney(item.valor_mao_de_obra)}`,
+    ...(item.itens.length > 0
+      ? ["Itens:", ...item.itens.map((line) => {
+        const tipo = line.tipo === "peca" ? "Peça" : "Mão de obra"
+        const linha = line.quantidade * line.valor_unitario
+        return `- ${line.descricao} (${tipo}) ${line.quantidade} x ${formatMoney(line.valor_unitario)} = ${formatMoney(linha)}`
+      })]
+      : [
+        `Peças: ${formatMoney(item.valor_pecas)}`,
+        `Mão de obra: ${formatMoney(item.valor_mao_de_obra)}`,
+      ]),
     `Total: ${item.custo === null ? "—" : formatMoney(item.custo)}`,
     `Status: ${OS_LABEL[item.status]}`,
   ]

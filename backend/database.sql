@@ -31,7 +31,20 @@ CREATE TABLE IF NOT EXISTS maintenances (
   observacoes TEXT,
   pago TINYINT(1) NOT NULL DEFAULT 0,
   forma_pagamento VARCHAR(40),
+  nivel_combustivel VARCHAR(20),
+  checklist_entrada JSON,
+  avarias_entrada TEXT,
   FOREIGN KEY (veiculo_id) REFERENCES vehicles(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS maintenance_items (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  maintenance_id INT NOT NULL,
+  descricao VARCHAR(150) NOT NULL,
+  tipo ENUM('peca', 'mao_de_obra') NOT NULL,
+  quantidade INT NOT NULL DEFAULT 1,
+  valor_unitario DECIMAL(10,2) NOT NULL,
+  FOREIGN KEY (maintenance_id) REFERENCES maintenances(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS reminders (

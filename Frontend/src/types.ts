@@ -1,5 +1,22 @@
 export type OsStatus = "orcamento" | "aprovado" | "em_execucao" | "pronto" | "entregue"
 
+export type ItemTipo = "peca" | "mao_de_obra"
+
+export type MaintenanceItem = {
+  id: number,
+  descricao: string,
+  tipo: ItemTipo,
+  quantidade: number,
+  valor_unitario: number,
+}
+
+export type ChecklistEntrada = {
+  estepe: boolean,
+  macaco: boolean,
+  documentos: boolean,
+  pertences: boolean,
+}
+
 export type Vehicle = {
   id: number,
   cliente: string | null,
@@ -26,6 +43,10 @@ export type Maintenance = {
   observacoes: string | null,
   pago: boolean,
   forma_pagamento: string | null,
+  nivel_combustivel: string | null,
+  checklist_entrada: ChecklistEntrada | null,
+  avarias_entrada: string | null,
+  itens: MaintenanceItem[],
 }
 
 export type VehicleSummary = {
