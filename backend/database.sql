@@ -1,13 +1,19 @@
+-- Banco novo. Se as tabelas já existem, não rode este arquivo:
+-- use backend/migrate.sql para acrescentar placa, telefone e a ordem de serviço.
+
 CREATE DATABASE IF NOT EXISTS manutencao_veiculos;
 USE manutencao_veiculos;
 
 CREATE TABLE IF NOT EXISTS vehicles (
   id INT AUTO_INCREMENT PRIMARY KEY,
   cliente VARCHAR(120),
+  placa VARCHAR(8) NOT NULL,
+  telefone VARCHAR(20),
   marca VARCHAR(50) NOT NULL,
   modelo VARCHAR(100) NOT NULL,
   ano INT,
-  km_atual INT
+  km_atual INT,
+  UNIQUE KEY uq_vehicles_placa (placa)
 );
 
 CREATE TABLE IF NOT EXISTS maintenances (
@@ -19,6 +25,12 @@ CREATE TABLE IF NOT EXISTS maintenances (
   custo DECIMAL(10,2),
   proxima_data DATE,
   intervalo_km INT,
+  status ENUM('orcamento', 'aprovado', 'em_execucao', 'pronto', 'entregue') NOT NULL DEFAULT 'orcamento',
+  valor_pecas DECIMAL(10,2) NOT NULL DEFAULT 0,
+  valor_mao_de_obra DECIMAL(10,2) NOT NULL DEFAULT 0,
+  observacoes TEXT,
+  pago TINYINT(1) NOT NULL DEFAULT 0,
+  forma_pagamento VARCHAR(40),
   FOREIGN KEY (veiculo_id) REFERENCES vehicles(id) ON DELETE CASCADE
 );
 

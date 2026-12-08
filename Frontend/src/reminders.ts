@@ -74,16 +74,22 @@ export function alertSummary(items: { status: ReminderStatus | null, servico: st
   const emBreve = items.filter((item) => item.status === "em_breve")
 
   if (vencidas.length === 1) {
-    return { tone: "vencida" as const, text: `Vencido · ${vencidas[0].servico}` }
+    return { tone: "vencida" as const, text: `Vencido · ${sentence(vencidas[0].servico)}` }
   }
   if (vencidas.length > 1) {
     return { tone: "vencida" as const, text: `${vencidas.length} serviços vencidos` }
   }
   if (emBreve.length === 1) {
-    return { tone: "em_breve" as const, text: `Em breve · ${emBreve[0].servico}` }
+    return { tone: "em_breve" as const, text: `Em breve · ${sentence(emBreve[0].servico)}` }
   }
   if (emBreve.length > 1) {
     return { tone: "em_breve" as const, text: `${emBreve.length} serviços em breve` }
   }
   return null
+}
+
+function sentence(value: string) {
+  const text = value.trim()
+  if (!text) return value
+  return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1)
 }

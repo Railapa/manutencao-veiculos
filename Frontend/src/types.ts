@@ -1,10 +1,14 @@
+export type OsStatus = "orcamento" | "aprovado" | "em_execucao" | "pronto" | "entregue"
+
 export type Vehicle = {
   id: number,
   cliente: string | null,
+  placa: string,
+  telefone: string | null,
   marca: string,
   modelo: string,
   ano: number | null,
-  km_atual: number | null
+  km_atual: number | null,
 }
 
 export type Maintenance = {
@@ -16,12 +20,20 @@ export type Maintenance = {
   custo: number | null,
   proxima_data: string | null,
   intervalo_km: number | null,
+  status: OsStatus,
+  valor_pecas: number,
+  valor_mao_de_obra: number,
+  observacoes: string | null,
+  pago: boolean,
+  forma_pagamento: string | null,
 }
 
 export type VehicleSummary = {
   veiculo_id: number,
   total_manutencoes: number,
   total_gasto: number,
+  total_pendente: number,
+  status_ativo: OsStatus | null,
 }
 
 export type ReminderStatus = "vencida" | "em_breve" | "sem_historico" | "em_dia"

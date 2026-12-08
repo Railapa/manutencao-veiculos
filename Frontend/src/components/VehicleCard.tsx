@@ -1,23 +1,26 @@
-import axios from "axios"
-import type { ReminderStatus, Vehicle, VehicleSummary } from "../types"
-import { alertSummary } from "../reminders"
-import { API } from "../api"
 import { useState } from "react"
-import { VehicleModal } from "./VehicleModal"
-import { VehicleForm } from "./VehicleForm"
-import { ConfirmDialog } from "./ConfirmDialog"
+import axios from "axios"
 import { Link } from "react-router-dom"
+import { API } from "../api"
+import type { Maintenance, ReminderStatus, Vehicle, VehicleSummary } from "../types"
+import { alertSummary } from "../reminders"
+import { capitalizeFirst, formatKm, formatMoney, formatPhone, osWhatsappLink, whatsappLink } from "../workshop"
+import { ConfirmDialog } from "./ConfirmDialog"
+import { Plate } from "./Plate"
+import { StatusBadge } from "./StatusBadge"
+import { VehicleForm } from "./VehicleForm"
+import { VehicleModal } from "./VehicleModal"
 
 type VehicleProps = {
-  vehicle: Vehicle,
-  onDelete: (id: number) => void,
-  onUpdate: (vehicle: Vehicle) => void,
+  vehicle: Vehicle
+  onDelete: (id: number) => void
+  onUpdate: (vehicle: Vehicle) => void
   summary?: VehicleSummary
   reminders?: { status: ReminderStatus | null, servico: string }[]
+  os?: Maintenance | null
 }
 
-export const VehicleCard = ({ vehicle, onDelete, onUpdate, summary, reminders = [] }: VehicleProps) => {
-
+export const VehicleCard = ({ vehicle, onDelete, onUpdate, summary, reminders = [], os = null }: VehicleProps) => {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState("")
   const [modal, setModal] = useState(false)
@@ -31,7 +34,7 @@ export const VehicleCard = ({ vehicle, onDelete, onUpdate, summary, reminders = 
       onDelete(vehicle.id)
     } catch (err) {
       console.error(err)
-      setDeleteError(`Erro ao apagar o veículo ${vehicle.marca} ${vehicle.modelo}`)
+      setDeleteError(`Erro ao apagar o veículo ${capitalizeFirst(vehicle.marca)} ${capitalizeFirst(vehicle.modelo)}`)
     } finally {
       setDeleting(false)
       setConfirming(false)
@@ -39,68 +42,86 @@ export const VehicleCard = ({ vehicle, onDelete, onUpdate, summary, reminders = 
   }
 
   const alerta = alertSummary(reminders)
+  const contato = whatsappLink(vehicle.telefone)
+  const enviarOs = os ? osWhatsappLink(vehicle.telefone, vehicle, os) : null
+  const gasto = Number(summary?.total_gasto ?? 0)
+  const pendente = Number(summary?.total_pendente ?? 0)
+  const totalOs = Number(summary?.total_manutencoes ?? 0)
+
+  const cliente = vehicle.cliente ? capitalizeFirst(vehicle.cliente) : ""
 
   return (
     <>
       <article className="vehicle">
         <div className="vehicle-top">
-          <p className="marque">{vehicle.marca}</p>
-          <p className="year">{vehicle.ano === null ? "Ano —" : vehicle.ano}</p>
-        </div>
-        <h2 className="model">{vehicle.modelo}</h2>
-        {vehicle.cliente && <p className="owner">{vehicle.cliente}</p>}
-
-        <p className="odo">
-          <span>Quilometragem</span>
-          {vehicle.km_atual === null ? (
-            <strong className="empty-value">Não informada</strong>
-          ) : (
-            <strong>
-              {vehicle.km_atual.toLocaleString("pt-BR")}
-              <em>km</em>
-            </strong>
-          )}
-        </p>
-
-        <div className="meta-row">
-          <div>
-            <span>Manutenções</span>
-            <strong>{summary?.total_manutencoes ?? 0}</strong>
+          <Plate placa={vehicle.placa} />
+          <div className="vehicle-id">
+            <h2 className="model">
+              {capitalizeFirst(vehicle.modelo)}
+              <span className="year"> · {vehicle.ano ?? "Ano —"}</span>
+            </h2>
+            <p className="owner">
+              {capitalizeFirst(vehicle.marca)}
+              {cliente ? ` · ${cliente}` : ""}
+            </p>
+            {vehicle.telefone && <p className="phone mono">{formatPhone(vehicle.telefone)}</p>}
           </div>
-          <div>
-            <span>Total gasto</span>
-            <strong>
-              {(summary?.total_gasto ?? 0).toLocaleString("pt-BR", {
-                style: "currency",
-                currency: "BRL",
-              })}
-            </strong>
-          </div>
+          {summary?.status_ativo && <StatusBadge status={summary.status_ativo} />}
         </div>
 
-        {alerta && <p className={`card-alert ${alerta.tone}`}>{alerta.text}</p>}
+        <div className="vehicle-bottom">
+          <div className="vehicle-facts">
+            <div>
+              <span>Quilometragem</span>
+              <strong className={vehicle.km_atual === null ? "mono empty-value" : "mono"}>
+                {formatKm(vehicle.km_atual)}
+              </strong>
+            </div>
+            <div>
+              <span>Ordens</span>
+              <strong className="mono">{totalOs}</strong>
+            </div>
+            <div>
+              <span>Total</span>
+              <strong className="mono">{formatMoney(gasto)}</strong>
+            </div>
+            <div>
+              <span>A receber</span>
+              <strong className={pendente > 0 ? "mono pending" : "mono"}>{formatMoney(pendente)}</strong>
+            </div>
+            {alerta && <span className={`badge badge-${alerta.tone}`}>{alerta.text}</span>}
+          </div>
 
-        {deleteError && <p className="banner card-error">{deleteError}</p>}
+          {deleteError && <p className="banner card-error">{deleteError}</p>}
 
-        <div className="vehicle-actions">
-          <Link to={`/veiculos/${vehicle.id}`} className="text-link">
-            Ver manutenções
-          </Link>
-
-          <button onClick={() => setModal(true)} type="button" className="btn-text">
-            Editar
-          </button>
-
-          <button onClick={() => setConfirming(true)} disabled={deleting} type="button" className="btn-text danger">
-            Apagar
-          </button>
+          <div className="vehicle-actions">
+            <Link to={`/veiculos/${vehicle.id}`} className="btn-ghost btn-small">
+              Ficha
+            </Link>
+            <button onClick={() => setModal(true)} type="button" className="btn-text">
+              Editar
+            </button>
+            {contato && (
+              <a className="btn-whatsapp" href={contato} target="_blank" rel="noreferrer">
+                WhatsApp
+              </a>
+            )}
+            {enviarOs && (
+              <a className="btn-whatsapp" href={enviarOs} target="_blank" rel="noreferrer">
+                Enviar OS
+              </a>
+            )}
+            <button onClick={() => setConfirming(true)} disabled={deleting} type="button" className="btn-text danger">
+              Apagar
+            </button>
+          </div>
         </div>
       </article>
 
       {confirming && (
         <ConfirmDialog
           title="Apagar este veículo?"
-          message={`${vehicle.marca} ${vehicle.modelo} sai da lista. As manutenções e os prazos dele também são apagados.`}
+          message={`${vehicle.placa} · ${capitalizeFirst(vehicle.marca)} ${capitalizeFirst(vehicle.modelo)} sai da lista, com as ordens de serviço e os prazos.`}
           busy={deleting}
           onCancel={() => { if (!deleting) setConfirming(false) }}
           onConfirm={handleDelete}
@@ -109,10 +130,13 @@ export const VehicleCard = ({ vehicle, onDelete, onUpdate, summary, reminders = 
 
       {modal && (
         <VehicleModal title="Editar veículo" onClose={() => setModal(false)}>
-          <VehicleForm vehicle={vehicle} onSaved={(vehicle) => {
-            onUpdate(vehicle)
-            setModal(false)
-          }} />
+          <VehicleForm
+            vehicle={vehicle}
+            onSaved={(saved) => {
+              onUpdate(saved)
+              setModal(false)
+            }}
+          />
         </VehicleModal>
       )}
     </>

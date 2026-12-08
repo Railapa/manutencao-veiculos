@@ -1,13 +1,23 @@
 import { useEffect, useState } from "react"
 import axios from "axios"
 import { VehicleCard } from "./components/VehicleCard"
-import type { Maintenance, Vehicle, VehicleSummary } from "./types"
+import type { Maintenance, OsStatus, Vehicle, VehicleSummary } from "./types"
 import { VehicleForm } from "./components/VehicleForm"
 import { API } from "./api"
-import { alertSummary, prazoStatus } from "./reminders"
+import { prazoStatus } from "./reminders"
+import { featuredMaintenance, matchesVehicleQuery } from "./workshop"
+
+type FleetFilter = "todos" | "em_execucao" | "orcamento" | "pronto" | "vencida"
+
+const FILTERS: { id: FleetFilter, label: string }[] = [
+  { id: "todos", label: "Todos" },
+  { id: "em_execucao", label: "Em execução" },
+  { id: "orcamento", label: "Aguardando aprovação" },
+  { id: "pronto", label: "Prontos" },
+  { id: "vencida", label: "Revisão vencida" },
+]
 
 function App() {
-
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -15,15 +25,16 @@ function App() {
   const [maintenances, setMaintenances] = useState<Maintenance[]>([])
   const [maintenanceError, setMaintenanceError] = useState("")
   const [query, setQuery] = useState("")
+  const [filter, setFilter] = useState<FleetFilter>("todos")
 
   useEffect(() => {
     async function callAPI() {
       try {
-        const [response, responseSumary] = await Promise.all([
+        const [response, responseSummary] = await Promise.all([
           axios.get<Vehicle[]>(`${API}/vehicles`),
           axios.get<VehicleSummary[]>(`${API}/summary`),
         ])
-        setSummaries(responseSumary.data)
+        setSummaries(responseSummary.data)
         setVehicles(response.data)
 
         try {
@@ -45,21 +56,30 @@ function App() {
     callAPI()
   }, [])
 
-  function addVehicle(newVehicle: Vehicle){
+  function addVehicle(newVehicle: Vehicle) {
     setVehicles((atuais) => [...atuais, newVehicle])
+    setSummaries((atuais) => {
+      if (atuais.some((item) => item.veiculo_id === newVehicle.id)) return atuais
+      return [...atuais, {
+        veiculo_id: newVehicle.id,
+        total_manutencoes: 0,
+        total_gasto: 0,
+        total_pendente: 0,
+        status_ativo: null,
+      }]
+    })
   }
 
-  function removeVehicle(id: number){
+  function removeVehicle(id: number) {
     setVehicles((atuais) => atuais.filter((item) => item.id !== id))
     setMaintenances((atuais) => atuais.filter((item) => item.veiculo_id !== id))
+    setSummaries((atuais) => atuais.filter((item) => item.veiculo_id !== id))
   }
 
-  function updateVehicle(vehicleEdited: Vehicle){
-    setVehicles((atuais) => (
-      atuais.map((item) => (
-        item.id === vehicleEdited.id ? vehicleEdited : item
-      ))
-    ))
+  function updateVehicle(vehicleEdited: Vehicle) {
+    setVehicles((atuais) => atuais.map((item) => (
+      item.id === vehicleEdited.id ? vehicleEdited : item
+    )))
   }
 
   const prazos = maintenances.map((item) => ({
@@ -72,7 +92,20 @@ function App() {
       vehicles.find((vehicle) => vehicle.id === item.veiculo_id)?.km_atual ?? null,
     ),
   }))
-  const prazoDaLista = alertSummary(prazos)
+
+  function statusOf(vehicleId: number): OsStatus | null {
+    return summaries.find((item) => item.veiculo_id === vehicleId)?.status_ativo ?? null
+  }
+
+  function isOverdue(vehicleId: number) {
+    return prazos.some((item) => item.veiculo_id === vehicleId && item.status === "vencida")
+  }
+
+  function matchesFilter(vehicleId: number, current: FleetFilter) {
+    if (current === "todos") return true
+    if (current === "vencida") return isOverdue(vehicleId)
+    return statusOf(vehicleId) === current
+  }
 
   function urgency(vehicleId: number) {
     const itens = prazos.filter((item) => item.veiculo_id === vehicleId)
@@ -81,34 +114,87 @@ function App() {
     return 2
   }
 
-  const termo = query.trim().toLocaleLowerCase("pt-BR")
+  const emExecucao = vehicles.filter((item) => statusOf(item.id) === "em_execucao").length
+  const prontos = vehicles.filter((item) => statusOf(item.id) === "pronto").length
+  const vencidas = vehicles.filter((item) => isOverdue(item.id)).length
+  const aguardando = vehicles.filter((item) => statusOf(item.id) === "orcamento").length
+
+  function countOf(id: FleetFilter) {
+    if (id === "todos") return vehicles.length
+    if (id === "em_execucao") return emExecucao
+    if (id === "pronto") return prontos
+    if (id === "orcamento") return aguardando
+    return vencidas
+  }
+
   const visiveis = vehicles
-    .filter((item) => {
-      if (!termo) return true
-      return `${item.marca} ${item.modelo} ${item.cliente ?? ""}`.toLocaleLowerCase("pt-BR").includes(termo)
-    })
-    .sort((a, b) => urgency(a.id) - urgency(b.id) || a.modelo.localeCompare(b.modelo, "pt-BR"))
+    .filter((item) => matchesFilter(item.id, filter) && matchesVehicleQuery(item, query))
+    .sort((a, b) => urgency(a.id) - urgency(b.id) || a.modelo.localeCompare(b.modelo, "pt-BR") || a.placa.localeCompare(b.placa))
+
+  const ready = !loading && !error
 
   return (
     <section className="page">
       <div className="shell">
-        <header className="masthead">
-          <p className="kicker">Oficina particular</p>
-          <div className="masthead-row">
-            <h1>Meus veículos</h1>
-            {!loading && !error && (
-              <p className="count">
-                {vehicles.length}{" "}
-                {vehicles.length === 1 ? "veículo cadastrado" : "veículos cadastrados"}
-                {prazoDaLista && (
-                  <span className={`count-alert ${prazoDaLista.tone}`}>
-                    {prazoDaLista.text}
-                  </span>
-                )}
-              </p>
-            )}
+        <header className="topbar">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true" />
+            <div>
+              <p className="kicker">Painel operacional</p>
+              <h1>Oficina</h1>
+            </div>
           </div>
+
+          {ready && (
+            <div className="stats">
+              <button type="button" className={filter === "todos" ? "stat is-active" : "stat"} aria-pressed={filter === "todos"} onClick={() => setFilter("todos")}>
+                <strong className="mono">{vehicles.length}</strong>
+                <span>Veículos</span>
+              </button>
+              <button type="button" className={filter === "em_execucao" ? "stat is-active" : "stat"} aria-pressed={filter === "em_execucao"} onClick={() => setFilter("em_execucao")}>
+                <strong className="mono stat-work">{emExecucao}</strong>
+                <span>Em execução</span>
+              </button>
+              <button type="button" className={filter === "pronto" ? "stat is-active" : "stat"} aria-pressed={filter === "pronto"} onClick={() => setFilter("pronto")}>
+                <strong className="mono stat-ready">{prontos}</strong>
+                <span>Prontos</span>
+              </button>
+              <button type="button" className={filter === "vencida" ? "stat is-active" : "stat"} aria-pressed={filter === "vencida"} onClick={() => setFilter("vencida")}>
+                <strong className={vencidas > 0 ? "mono stat-alert" : "mono"}>{vencidas}</strong>
+                <span>Revisões vencidas</span>
+              </button>
+            </div>
+          )}
         </header>
+
+        {ready && vehicles.length > 0 && (
+          <div className="toolbar">
+            <label className="search">
+              Buscar
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                type="search"
+                placeholder="Placa, telefone, cliente, marca ou modelo"
+              />
+            </label>
+            <div className="filters" role="tablist" aria-label="Filtro da oficina">
+              {FILTERS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === item.id}
+                  className={filter === item.id ? "pill is-active" : "pill"}
+                  onClick={() => setFilter(item.id)}
+                >
+                  {item.label}
+                  <em>{countOf(item.id)}</em>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {error && <p className="banner">{error}</p>}
         {!error && maintenanceError && <p className="banner">{maintenanceError}</p>}
@@ -119,24 +205,14 @@ function App() {
           <div className="fleet">
             {loading && <p className="note">Carregando a lista...</p>}
 
-            {!loading && !error && vehicles.length > 0 && (
-              <label className="field fleet-search">
-                Buscar
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  type="search"
-                  placeholder="Cliente, marca ou modelo"
-                />
-              </label>
-            )}
-
             {!loading && !error && vehicles.length === 0 && (
-              <p className="note">Nenhum veículo por aqui ainda.</p>
+              <p className="note">Nenhum veículo na oficina ainda.</p>
             )}
 
-            {!loading && !error && vehicles.length > 0 && visiveis.length === 0 && (
-              <p className="note">Nenhum veículo com esse nome.</p>
+            {ready && vehicles.length > 0 && visiveis.length === 0 && (
+              <p className="note">
+                {query.trim() ? "Nenhum veículo encontrado nessa busca." : "Nenhum veículo neste filtro."}
+              </p>
             )}
 
             {visiveis.map((item) => (
@@ -145,8 +221,9 @@ function App() {
                 key={item.id}
                 onDelete={removeVehicle}
                 onUpdate={updateVehicle}
-                summary={summaries.find((s) => s.veiculo_id === item.id)}
+                summary={summaries.find((entry) => entry.veiculo_id === item.id)}
                 reminders={prazos.filter((prazo) => prazo.veiculo_id === item.id)}
+                os={featuredMaintenance(maintenances.filter((entry) => entry.veiculo_id === item.id))}
               />
             ))}
           </div>

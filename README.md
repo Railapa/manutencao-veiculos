@@ -4,11 +4,11 @@ Aplicação web para registrar veículos e acompanhar o histórico de manutenç�
 
 ## Funcionalidades
 
-- Cadastrar, listar, editar e apagar veículos
-- Registrar e apagar manutenções de cada veículo
-- Resumo na página do veículo: total gasto, quantidade e data da última manutenção
-- Totais de cada veículo na lista inicial
-- Validação dos formulários e tratamento de erros da API
+- Cadastrar, listar, editar e apagar veículos, com placa única e WhatsApp
+- Abrir ordem de serviço com peças, mão de obra, diagnóstico e próxima revisão
+- Acompanhar status (`orcamento`, `aprovado`, `em_execucao`, `pronto`, `entregue`) e pagamento direto no histórico
+- Filtrar a oficina por execução, aprovação, prontos e revisão vencida
+- Resumo com total gasto, total a receber e status ativo de cada veículo
 
 ## Tecnologias
 
@@ -20,7 +20,8 @@ Aplicação web para registrar veículos e acompanhar o histórico de manutenç�
 
 Pré-requisitos: Node.js e MySQL instalados.
 
-1. Crie o banco executando o arquivo `backend/database.sql` no MySQL.
+1. Banco novo: execute `backend/database.sql` no MySQL.
+   Banco que já existe: execute `backend/migrate.sql` uma vez. Ele adiciona placa, telefone e os campos da ordem de serviço sem recriar as tabelas. Veículos antigos recebem uma placa provisória `TMP-0001` (troque pela placa real) e o histórico já lançado entra como OS entregue e paga.
 2. Back-end:
    ```bash
    cd backend
@@ -47,4 +48,5 @@ Pré-requisitos: Node.js e MySQL instalados.
 | GET | `/vehicles/:id/maintenances` | lista as manutenções de um veículo |
 | POST | `/vehicles/:id/maintenances` | cadastra uma manutenção |
 | DELETE | `/maintenances/:id` | apaga uma manutenção |
-| GET | `/summary` | total gasto e quantidade de manutenções por veículo |
+| PATCH | `/maintenances/:id` | atualiza status, pagamento, observações e valores; o `custo` vira a soma de peças e mão de obra |
+| GET | `/summary` | total gasto, total a receber e status ativo por veículo |

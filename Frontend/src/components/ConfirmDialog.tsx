@@ -51,7 +51,7 @@ export const ConfirmDialog = ({
           <button
             ref={cancelRef}
             type="button"
-            className="btn-text"
+            className="btn-ghost"
             onClick={onCancel}
             disabled={busy}
           >

@@ -1,196 +1,173 @@
 import { useEffect, useState } from "react"
-import { useParams, Link } from "react-router-dom"
-import type { Maintenance, Vehicle } from "../types"
+import { Link, useParams } from "react-router-dom"
 import axios from "axios"
 import { API } from "../api"
-import { MaintenanceForm } from "../components/MaintenanceForm"
 import { ConfirmDialog } from "../components/ConfirmDialog"
+import { MaintenanceForm } from "../components/MaintenanceForm"
+import { MaintenanceTable } from "../components/MaintenanceTable"
+import { Plate } from "../components/Plate"
+import { StatusBadge } from "../components/StatusBadge"
 import { formatDate } from "../reminders"
+import type { Maintenance, Vehicle } from "../types"
+import { activeStatus, capitalizeFirst, formatKm, formatMoney, formatPhone, whatsappLink } from "../workshop"
 
 export const VehicleDetailPage = () => {
+  const { id } = useParams()
+  const [vehicle, setVehicle] = useState<Vehicle | null>(null)
+  const [maintenances, setMaintenances] = useState<Maintenance[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [deleteError, setDeleteError] = useState("")
+  const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Maintenance | null>(null)
 
-    const { id } = useParams()
-    const [vehicle, setVehicle] = useState<Vehicle | null>(null)
-    const [maintenances, setMaintenances] = useState<Maintenance[]>([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState("")
-    const [deleteError, setDeleteError] = useState("")
-    const [deletingId, setDeletingId] = useState<number | null>(null)
-    const [pendingDelete, setPendingDelete] = useState<Maintenance | null>(null)
+  useEffect(() => {
+    async function pageMaintenances() {
+      if (!id) return
 
-    useEffect(() => {
-        async function pageMaintenances() {
-            if (!id) return
+      setLoading(true)
+      setError("")
 
-            setLoading(true)
-            setError("")
-
-            try {
-                const getVehicleID = await axios.get<Vehicle>(`${API}/vehicles/${id}`)
-                const getVehicleMaintenanceID = await axios.get<Maintenance[]>(`${API}/vehicles/${id}/maintenances`)
-                setVehicle(getVehicleID.data)
-                setMaintenances(getVehicleMaintenanceID.data)
-            } catch (err) {
-                setError("Não foi possível carregar o veículo.")
-                console.error(err)
-            } finally {
-                setLoading(false)
-            }
-        }
-
-        pageMaintenances()
-    }, [id])
-
-    function addMaintenance(newMaintenance: Maintenance) {
-        setMaintenances((atuais) => [newMaintenance, ...atuais].sort((a, b) => b.data_servico.localeCompare(a.data_servico)))
-        if (newMaintenance.km === null) return
-        setVehicle((atual) => {
-            if (!atual) return atual
-            if (atual.km_atual !== null && atual.km_atual >= newMaintenance.km!) return atual
-            return { ...atual, km_atual: newMaintenance.km }
-        })
+      try {
+        const getVehicleID = await axios.get<Vehicle>(`${API}/vehicles/${id}`)
+        const getVehicleMaintenanceID = await axios.get<Maintenance[]>(`${API}/vehicles/${id}/maintenances`)
+        setVehicle(getVehicleID.data)
+        setMaintenances(getVehicleMaintenanceID.data)
+      } catch (err) {
+        setError("Não foi possível carregar o veículo.")
+        console.error(err)
+      } finally {
+        setLoading(false)
+      }
     }
 
-    function deleteMaintenance(maintenanceId: number) {
-        setMaintenances((atuais) => atuais.filter((t) => t.id !== maintenanceId))
+    pageMaintenances()
+  }, [id])
+
+  function addMaintenance(newMaintenance: Maintenance) {
+    setMaintenances((atuais) => [newMaintenance, ...atuais].sort((a, b) => (
+      b.data_servico.localeCompare(a.data_servico) || b.id - a.id
+    )))
+    if (newMaintenance.km === null) return
+    setVehicle((atual) => {
+      if (!atual) return atual
+      if (atual.km_atual !== null && atual.km_atual >= newMaintenance.km!) return atual
+      return { ...atual, km_atual: newMaintenance.km }
+    })
+  }
+
+  function updateMaintenance(updated: Maintenance) {
+    setMaintenances((atuais) => atuais.map((item) => (item.id === updated.id ? updated : item)))
+  }
+
+  async function handleDeleteMaintenance(maintenance: Maintenance) {
+    setDeleteError("")
+    setDeletingId(maintenance.id)
+
+    try {
+      await axios.delete(`${API}/maintenances/${maintenance.id}`)
+      setMaintenances((atuais) => atuais.filter((item) => item.id !== maintenance.id))
+    } catch (err) {
+      console.error(err)
+      setDeleteError("Erro ao remover o serviço do histórico de manutenções")
+    } finally {
+      setDeletingId(null)
+      setPendingDelete(null)
     }
+  }
 
-    async function handleDeleteMaintenance(maintenance: Maintenance) {
-        setDeleteError("")
-        setDeletingId(maintenance.id)
+  const ordered = [...maintenances].sort((a, b) => b.data_servico.localeCompare(a.data_servico) || b.id - a.id)
+  const totalCost = ordered.reduce((soma, item) => soma + (item.custo ?? 0), 0)
+  const pendente = ordered.filter((item) => !item.pago).reduce((soma, item) => soma + (item.custo ?? 0), 0)
+  const lastDate = ordered[0]?.data_servico
+  const statusAtivo = activeStatus(ordered)
+  const contato = vehicle ? whatsappLink(vehicle.telefone) : null
 
-        try {
-            await axios.delete(`${API}/maintenances/${maintenance.id}`)
-            deleteMaintenance(maintenance.id)
-        } catch (err) {
-            console.error(err)
-            setDeleteError('Erro ao remover o serviço do histórico de manutenções')
-        } finally {
-            setDeletingId(null)
-            setPendingDelete(null)
-        }
-    }
+  return (
+    <main className="page">
+      <div className="shell">
+        <Link to="/" className="back-link">
+          ← Voltar para a oficina
+        </Link>
 
-    const ordered = [...maintenances].sort((a, b) => b.data_servico.localeCompare(a.data_servico))
-    const totalCost = ordered.reduce((soma, item) => soma + (item.custo ?? 0), 0)
-    const lastDate = ordered[0]?.data_servico
+        {loading && <p className="note stack-gap">Carregando a ficha...</p>}
+        {error && <p className="banner stack-gap">{error}</p>}
 
-    return (
-        <main className="page">
-            <div className="shell shell-narrow">
-                <Link to="/" className="back-link">
-                    ← Voltar para os veículos
-                </Link>
+        {vehicle && (
+          <>
+            <header className="identity">
+              <Plate placa={vehicle.placa} size="lg" />
+              <div className="identity-copy">
+                <p className="kicker">{capitalizeFirst(vehicle.marca)}</p>
+                <h1>{capitalizeFirst(vehicle.modelo)}</h1>
+                <p className="identity-meta">
+                  {vehicle.cliente ?? "Cliente não informado"}
+                  {" · "}
+                  {vehicle.ano ?? "Ano —"}
+                  {" · "}
+                  <span className="mono">{formatKm(vehicle.km_atual)}</span>
+                </p>
+                <div className="identity-actions">
+                  {statusAtivo && <StatusBadge status={statusAtivo} />}
+                  {vehicle.telefone && <span className="phone mono">{formatPhone(vehicle.telefone)}</span>}
+                  {contato && (
+                    <a className="btn-whatsapp" href={contato} target="_blank" rel="noreferrer">
+                      WhatsApp
+                    </a>
+                  )}
+                </div>
+              </div>
+            </header>
 
-                {loading && <p className="note stack-gap">Carregando a ficha...</p>}
+            <section className="stat-strip">
+              <article>
+                <span>Total gasto</span>
+                <strong>{formatMoney(totalCost)}</strong>
+              </article>
+              <article>
+                <span>A receber</span>
+                <strong className={pendente > 0 ? "pending" : undefined}>{formatMoney(pendente)}</strong>
+              </article>
+              <article>
+                <span>Ordens</span>
+                <strong>{maintenances.length}</strong>
+              </article>
+              <article>
+                <span>Última</span>
+                <strong>{lastDate ? formatDate(lastDate) : "—"}</strong>
+              </article>
+            </section>
 
-                {error && (
-                    <p className="banner stack-gap">
-                        {error}
-                    </p>
-                )}
+            <MaintenanceForm vehicleId={vehicle.id} onSaved={addMaintenance} />
 
-                {vehicle && (
-                    <>
-                        <header className="identity">
-                            <p className="kicker">{vehicle.marca}</p>
-                            <h1 className="vehicle-title">{vehicle.modelo}</h1>
-                            {vehicle.cliente && <p className="owner">{vehicle.cliente}</p>}
-                            <p className="identity-meta">
-                                {vehicle.ano ?? "Ano não informado"}
-                                {" · "}
-                                {vehicle.km_atual === null
-                                    ? "Km não informada"
-                                    : `${vehicle.km_atual.toLocaleString("pt-BR")} km`}
-                            </p>
-                        </header>
+            <section className="sheet history">
+              <h2 className="section-title">Histórico</h2>
+              <p className="section-hint">Status, pagamento, valores e diagnóstico são salvos na própria linha.</p>
 
-                        <section className="stat-strip">
-                            <article>
-                                <span>Total gasto</span>
-                                <strong>
-                                    {totalCost.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-                                </strong>
-                            </article>
+              {deleteError && <p className="banner banner-inset">{deleteError}</p>}
 
-                            <article>
-                                <span>Manutenções</span>
-                                <strong>{maintenances.length}</strong>
-                            </article>
+              <MaintenanceTable
+                items={ordered}
+                vehicle={vehicle}
+                deletingId={deletingId}
+                onUpdated={updateMaintenance}
+                onDelete={setPendingDelete}
+                onError={setDeleteError}
+              />
+            </section>
+          </>
+        )}
+      </div>
 
-                            <article>
-                                <span>Última</span>
-                                <strong>{lastDate ? formatDate(lastDate) : "—"}</strong>
-                            </article>
-                        </section>
-
-                        <MaintenanceForm vehicleId={vehicle.id} onSaved={addMaintenance} />
-
-                        <section className="sheet history">
-                            <h2 className="section-title">Histórico</h2>
-
-                            {deleteError && (
-                                <p className="banner banner-inset">
-                                    {deleteError}
-                                </p>
-                            )}
-
-                            {ordered.length === 0 ? (
-                                <p className="empty-history">Nenhuma manutenção registrada.</p>
-                            ) : (
-                                <div className="ledger-wrap">
-                                    <table className="ledger">
-                                        <thead>
-                                            <tr>
-                                                <th>Data</th>
-                                                <th>Serviço</th>
-                                                <th className="num">Custo</th>
-                                                <th className="num"> </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {ordered.map((m) => (
-                                                <tr key={m.id}>
-                                                    <td>{formatDate(m.data_servico)}</td>
-                                                    <td className="service-name">{m.servico}</td>
-                                                    <td className="num">
-                                                        {m.custo === null
-                                                            ? "—"
-                                                            : m.custo.toLocaleString("pt-BR", {
-                                                                style: "currency",
-                                                                currency: "BRL",
-                                                            })}
-                                                    </td>
-                                                    <td className="num">
-                                                        <button
-                                                            disabled={deletingId === m.id}
-                                                            onClick={() => setPendingDelete(m)}
-                                                            type="button"
-                                                            className="btn-text danger"
-                                                        >
-                                                            Apagar
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </section>
-                    </>
-                )}
-            </div>
-
-            {pendingDelete && (
-                <ConfirmDialog
-                    title="Apagar esta manutenção?"
-                    message={`${pendingDelete.servico}, lançado em ${formatDate(pendingDelete.data_servico)}.`}
-                    busy={deletingId === pendingDelete.id}
-                    onCancel={() => { if (deletingId === null) setPendingDelete(null) }}
-                    onConfirm={() => handleDeleteMaintenance(pendingDelete)}
-                />
-            )}
-        </main>
-    )
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Apagar esta ordem de serviço?"
+          message={`${capitalizeFirst(pendingDelete.servico)}, lançado em ${formatDate(pendingDelete.data_servico)}.`}
+          busy={deletingId === pendingDelete.id}
+          onCancel={() => { if (deletingId === null) setPendingDelete(null) }}
+          onConfirm={() => handleDeleteMaintenance(pendingDelete)}
+        />
+      )}
+    </main>
+  )
 }
