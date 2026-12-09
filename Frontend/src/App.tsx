@@ -168,26 +168,26 @@ function App() {
             <button type="button" className="btn" onClick={() => setCreating(true)}>
               + Novo veículo
             </button>
-          {ready && (
-            <div className="stats">
-              <button type="button" className={filter === "todos" ? "stat is-active" : "stat"} aria-pressed={filter === "todos"} onClick={() => setFilter("todos")}>
-                <strong className="mono">{vehicles.length}</strong>
-                <span>Veículos</span>
-              </button>
-              <button type="button" className={filter === "em_execucao" ? "stat is-active" : "stat"} aria-pressed={filter === "em_execucao"} onClick={() => setFilter("em_execucao")}>
-                <strong className="mono stat-work">{emExecucao}</strong>
-                <span>Em execução</span>
-              </button>
-              <button type="button" className={filter === "pronto" ? "stat is-active" : "stat"} aria-pressed={filter === "pronto"} onClick={() => setFilter("pronto")}>
-                <strong className="mono stat-ready">{prontos}</strong>
-                <span>Prontos</span>
-              </button>
-              <button type="button" className={filter === "vencida" ? "stat is-active" : "stat"} aria-pressed={filter === "vencida"} onClick={() => setFilter("vencida")}>
-                <strong className={vencidas > 0 ? "mono stat-alert" : "mono"}>{vencidas}</strong>
-                <span>Revisões vencidas</span>
-              </button>
-            </div>
-          )}
+            {ready && (
+              <div className="stats">
+                <button type="button" className={filter === "todos" ? "stat is-active" : "stat"} aria-pressed={filter === "todos"} onClick={() => setFilter("todos")}>
+                  <strong className="mono">{vehicles.length}</strong>
+                  <span>Veículos</span>
+                </button>
+                <button type="button" className={filter === "em_execucao" ? "stat is-active" : "stat"} aria-pressed={filter === "em_execucao"} onClick={() => setFilter("em_execucao")}>
+                  <strong className="mono stat-work">{emExecucao}</strong>
+                  <span>Em execução</span>
+                </button>
+                <button type="button" className={filter === "pronto" ? "stat is-active" : "stat"} aria-pressed={filter === "pronto"} onClick={() => setFilter("pronto")}>
+                  <strong className="mono stat-ready">{prontos}</strong>
+                  <span>Prontos</span>
+                </button>
+                <button type="button" className={filter === "vencida" ? "stat is-active" : "stat"} aria-pressed={filter === "vencida"} onClick={() => setFilter("vencida")}>
+                  <strong className={vencidas > 0 ? "mono stat-alert" : "mono"}>{vencidas}</strong>
+                  <span>Revisões vencidas</span>
+                </button>
+              </div>
+            )}
           </div>
         </header>
 
@@ -263,29 +263,29 @@ function App() {
         {!error && maintenanceError && <p className="banner">{maintenanceError}</p>}
 
         <div className="fleet">
-            {loading && <p className="note">Carregando a lista...</p>}
+          {loading && <p className="note">Carregando a lista...</p>}
 
-            {!loading && !error && vehicles.length === 0 && (
-              <p className="note">Nenhum veículo na oficina ainda.</p>
-            )}
+          {!loading && !error && vehicles.length === 0 && (
+            <p className="note">Nenhum veículo na oficina ainda.</p>
+          )}
 
-            {ready && vehicles.length > 0 && visiveis.length === 0 && (
-              <p className="note">
-                {query.trim() ? "Nenhum veículo encontrado nessa busca." : "Nenhum veículo neste filtro."}
-              </p>
-            )}
+          {ready && vehicles.length > 0 && visiveis.length === 0 && (
+            <p className="note">
+              {query.trim() ? "Nenhum veículo encontrado nessa busca." : "Nenhum veículo neste filtro."}
+            </p>
+          )}
 
-            {visiveis.map((item) => (
-              <VehicleCard
-                vehicle={item}
-                key={item.id}
-                onDelete={removeVehicle}
-                onUpdate={updateVehicle}
-                summary={summaries.find((entry) => entry.veiculo_id === item.id)}
-                reminders={prazos.filter((prazo) => prazo.veiculo_id === item.id)}
-                os={featuredMaintenance(maintenances.filter((entry) => entry.veiculo_id === item.id))}
-              />
-            ))}
+          {visiveis.map((item) => (
+            <VehicleCard
+              vehicle={item}
+              key={item.id}
+              onDelete={removeVehicle}
+              onUpdate={updateVehicle}
+              summary={summaries.find((entry) => entry.veiculo_id === item.id)}
+              reminders={prazos.filter((prazo) => prazo.veiculo_id === item.id)}
+              os={featuredMaintenance(maintenances.filter((entry) => entry.veiculo_id === item.id))}
+            />
+          ))}
         </div>
       </div>
       {creating && (
