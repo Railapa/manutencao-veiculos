@@ -2,8 +2,8 @@ import { useEffect, useState, type SubmitEvent } from "react"
 import axios from "axios"
 import { API, readApiError } from "../api"
 import type { ChecklistEntrada, Maintenance, OsStatus } from "../types"
-import { FUEL_LEVELS, MaintenanceItemsEditor, emptyItem, itemError, itemPayload, type ItemDraft } from "./MaintenanceItems"
-import { FORMAS_PAGAMENTO, OS_STATUSES } from "../workshop"
+import { FUEL_LEVELS, MaintenanceItemsEditor, emptyItem, itemError, itemPayload, itemTotals, type ItemDraft } from "./MaintenanceItems"
+import { FORMAS_PAGAMENTO, OS_STATUSES, formatMoney } from "../workshop"
 
 type MaintenanceFormProps = {
   vehicleId: number
@@ -107,59 +107,54 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
     }
   }
 
+  const totais = itemTotals(items)
+  const atalhos = ["Revisão geral", "Troca de óleo", "Freios", "Alinhamento"]
+
   return (
-    <form className="form sheet" onSubmit={handleSubmit}>
-      <h2>Nova ordem de serviço</h2>
+    <form className="form sheet os-composer" onSubmit={handleSubmit}>
+      <div className="os-composer-main">
+        <div className="title-chips" aria-label="Atalhos de serviço">
+          {atalhos.map((atalho) => (
+            <button
+              key={atalho}
+              type="button"
+              className={service === atalho ? "btn-ghost btn-small is-selected" : "btn-ghost btn-small"}
+              onClick={() => edit(setService)(atalho)}
+            >
+              {atalho}
+            </button>
+          ))}
+        </div>
 
-      <div className="fields two">
-        <label className="field span-all">
-          Serviço
-          <input
-            value={service}
-            onChange={(event) => edit(setService)(event.target.value)}
-            type="text"
-            placeholder="Revisão 10.000 km"
-          />
-        </label>
+        <div className="fields two">
+          <label className="field span-all">
+            Título do serviço
+            <input
+              value={service}
+              onChange={(event) => edit(setService)(event.target.value)}
+              type="text"
+              placeholder="Revisão 10.000 km"
+            />
+          </label>
+          <label className="field">
+            Data
+            <input className="input-mono" value={date} onChange={(event) => edit(setDate)(event.target.value)} type="date" />
+          </label>
+          <label className="field">
+            Km do serviço
+            <input
+              className="input-mono"
+              value={km}
+              onChange={(event) => edit(setKm)(event.target.value)}
+              type="number"
+              min="0"
+              step="1"
+              placeholder="84200"
+            />
+          </label>
+        </div>
 
-        <label className="field">
-          Data
-          <input className="input-mono" value={date} onChange={(event) => edit(setDate)(event.target.value)} type="date" />
-        </label>
-
-        <label className="field">
-          Km do serviço
-          <input
-            className="input-mono"
-            value={km}
-            onChange={(event) => edit(setKm)(event.target.value)}
-            type="number"
-            min="0"
-            step="1"
-            placeholder="84200"
-          />
-        </label>
-
-        <label className="field">
-          Status
-          <select value={status} onChange={(event) => edit(setStatus)(event.target.value as OsStatus)}>
-            {OS_STATUSES.map((item) => (
-              <option key={item.value} value={item.value}>{item.label}</option>
-            ))}
-          </select>
-        </label>
-
-        <label className="field">
-          Forma de pagamento
-          <select value={method} onChange={(event) => edit(setMethod)(event.target.value)}>
-            <option value="">A definir</option>
-            {FORMAS_PAGAMENTO.map((item) => (
-              <option key={item} value={item}>{item}</option>
-            ))}
-          </select>
-        </label>
-
-        <div className="span-all">
+        <div className="os-items-box">
           <MaintenanceItemsEditor
             items={items}
             onChange={(next) => {
@@ -169,8 +164,8 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
           />
         </div>
 
-        <details className="vistoria span-all">
-          <summary>Vistoria de entrada (opcional)</summary>
+        <details className="vistoria">
+          <summary>Vistoria de entrada</summary>
           <div className="vistoria-body">
             <label className="field">
               Nível de combustível
@@ -212,52 +207,86 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
           </div>
         </details>
 
-        <p className="group-label">Próxima revisão</p>
+        <details className="vistoria">
+          <summary>Próxima revisão (alerta)</summary>
+          <div className="fields two accordion-body">
+            <label className="field">
+              Data
+              <span className="hint">Dispara o alerta de prazo</span>
+              <input className="input-mono" value={nextDate} onChange={(event) => edit(setNextDate)(event.target.value)} type="date" />
+            </label>
+            <label className="field">
+              Intervalo (km)
+              <span className="hint">Dispara o alerta por quilometragem</span>
+              <input
+                className="input-mono"
+                value={intervalKm}
+                onChange={(event) => edit(setIntervalKm)(event.target.value)}
+                type="number"
+                min="1"
+                step="1"
+                placeholder="10000"
+              />
+            </label>
+          </div>
+        </details>
 
+        <details className="vistoria">
+          <summary>Diagnóstico / observações</summary>
+          <label className="field accordion-body">
+            Diagnóstico técnico ou relato do cliente
+            <textarea
+              value={notes}
+              onChange={(event) => edit(setNotes)(event.target.value)}
+              rows={3}
+              maxLength={4000}
+              placeholder="Opcional"
+            />
+          </label>
+        </details>
+
+        {formError && <p className="banner form-error">{formError}</p>}
+      </div>
+
+      <aside className="os-composer-side">
+        <p className="group-label">Fechamento</p>
+        <div className="os-side-line">
+          <span>Peças</span>
+          <strong className="mono">{formatMoney(totais.pecas)}</strong>
+        </div>
+        <div className="os-side-line">
+          <span>Mão de obra</span>
+          <strong className="mono">{formatMoney(totais.mao)}</strong>
+        </div>
+        <div className="os-side-grand">
+          <span>Total geral</span>
+          <strong className="mono">{formatMoney(totais.geral)}</strong>
+        </div>
         <label className="field">
-          Data
-          <span className="hint">Dispara o alerta de prazo</span>
-          <input className="input-mono" value={nextDate} onChange={(event) => edit(setNextDate)(event.target.value)} type="date" />
+          Status da OS
+          <select value={status} onChange={(event) => edit(setStatus)(event.target.value as OsStatus)}>
+            {OS_STATUSES.map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </select>
         </label>
-
         <label className="field">
-          Intervalo (km)
-          <span className="hint">Dispara o alerta por quilometragem</span>
-          <input
-            className="input-mono"
-            value={intervalKm}
-            onChange={(event) => edit(setIntervalKm)(event.target.value)}
-            type="number"
-            min="1"
-            step="1"
-            placeholder="10000"
-          />
+          Forma de pagamento
+          <select value={method} onChange={(event) => edit(setMethod)(event.target.value)}>
+            <option value="">A definir</option>
+            {FORMAS_PAGAMENTO.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
         </label>
-
-        <label className="field span-all">
-          Diagnóstico técnico ou relato do cliente
-          <textarea
-            value={notes}
-            onChange={(event) => edit(setNotes)(event.target.value)}
-            rows={3}
-            maxLength={4000}
-            placeholder="Opcional"
-          />
-        </label>
-
         <label className="field check">
           <input type="checkbox" checked={paid} onChange={(event) => edit(setPaid)(event.target.checked)} />
           Pagamento recebido
         </label>
-      </div>
-
-      {formError && <p className="banner form-error">{formError}</p>}
-
-      <div className="form-actions">
-        <button disabled={saving} type="submit" className="btn">
+        <button disabled={saving} type="submit" className="btn os-open">
           {saving ? "Salvando..." : "Abrir OS"}
         </button>
-      </div>
+      </aside>
     </form>
   )
 }

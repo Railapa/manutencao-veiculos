@@ -97,6 +97,7 @@ export const VehicleDetailPage = () => {
 
         {vehicle && (
           <>
+            <section className="dossier">
             <header className="identity">
               <Plate placa={vehicle.placa} size="lg" />
               <div className="identity-copy">
@@ -138,6 +139,7 @@ export const VehicleDetailPage = () => {
                 <span>Última</span>
                 <strong>{lastDate ? formatDate(lastDate) : "—"}</strong>
               </article>
+            </section>
             </section>
 
             <div className="os-launch">
