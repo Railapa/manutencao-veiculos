@@ -1,6 +1,6 @@
 import axios from "axios"
 
-export const API = "http://localhost:3000"
+export const API = import.meta.env.VITE_API_URL ?? "http://localhost:3000"
 
 export function readApiError(err: unknown, fallback: string) {
   if (axios.isAxiosError(err)) {

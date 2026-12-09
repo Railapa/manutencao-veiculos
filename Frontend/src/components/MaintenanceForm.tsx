@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react"
+import { useEffect, useState, type SubmitEvent } from "react"
 import axios from "axios"
 import { API, readApiError } from "../api"
 import type { ChecklistEntrada, Maintenance, OsStatus } from "../types"
@@ -38,6 +38,10 @@ export const MaintenanceForm = ({ vehicleId, onSaved }: MaintenanceFormProps) =>
   const [method, setMethod] = useState("")
   const [formError, setFormError] = useState("")
   const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setFormError("")
+  }, [vehicleId])
 
   function edit<T>(setter: (value: T) => void) {
     return (value: T) => {

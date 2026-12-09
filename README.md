@@ -25,13 +25,14 @@ Pré-requisitos: Node.js e MySQL instalados.
 2. Back-end:
    ```bash
    cd backend
-   cp .env.example .env   # preencha a senha do seu MySQL
+   cp .env.example .env   # preencha a senha do MySQL e, se publicar, o FRONTEND_URL
    npm install
    npm run dev            # http://localhost:3000
    ```
 3. Front-end, em outro terminal:
    ```bash
    cd Frontend
+   cp .env.example .env   # VITE_API_URL aponta para a API
    npm install
    npm run dev            # http://localhost:5173
    ```
@@ -50,3 +51,8 @@ Pré-requisitos: Node.js e MySQL instalados.
 | DELETE | `/maintenances/:id` | apaga uma manutenção |
 | PATCH | `/maintenances/:id` | atualiza status, pagamento, observações e valores; o `custo` vira a soma de peças e mão de obra |
 | GET | `/summary` | total gasto, total a receber e status ativo por veículo |
+| GET | `/finance/summary` | faturado no mês, a receber e a divisão entre peças e mão de obra |
+| GET | `/catalog` | lista o catálogo de preços |
+| POST | `/catalog` | cadastra um item do catálogo |
+| PUT | `/catalog/:id` | edita um item do catálogo |
+| DELETE | `/catalog/:id` | apaga um item do catálogo |

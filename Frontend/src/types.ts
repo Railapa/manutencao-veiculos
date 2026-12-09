@@ -2,6 +2,13 @@ export type OsStatus = "orcamento" | "aprovado" | "em_execucao" | "pronto" | "en
 
 export type ItemTipo = "peca" | "mao_de_obra"
 
+export type CatalogItem = {
+  id: number,
+  descricao: string,
+  tipo: ItemTipo,
+  preco_padrao: number,
+}
+
 export type MaintenanceItem = {
   id: number,
   descricao: string,
@@ -47,6 +54,13 @@ export type Maintenance = {
   checklist_entrada: ChecklistEntrada | null,
   avarias_entrada: string | null,
   itens: MaintenanceItem[],
+}
+
+export type FinanceSummary = {
+  faturado_mes: number,
+  total_a_receber: number,
+  total_pecas: number,
+  total_mao_de_obra: number,
 }
 
 export type VehicleSummary = {

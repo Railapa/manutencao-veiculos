@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react"
 import axios from "axios"
+import { CatalogModal } from "./components/CatalogModal"
 import { VehicleCard } from "./components/VehicleCard"
-import type { Maintenance, OsStatus, Vehicle, VehicleSummary } from "./types"
+import type { FinanceSummary, Maintenance, OsStatus, Vehicle, VehicleSummary } from "./types"
 import { VehicleForm } from "./components/VehicleForm"
 import { API } from "./api"
 import { prazoStatus } from "./reminders"
-import { featuredMaintenance, matchesVehicleQuery } from "./workshop"
+import { featuredMaintenance, formatMoney, matchesVehicleQuery } from "./workshop"
 
-type FleetFilter = "todos" | "em_execucao" | "orcamento" | "pronto" | "vencida"
+type FleetFilter = "todos" | "em_execucao" | "orcamento" | "pronto" | "vencida" | "pendente"
 
 const FILTERS: { id: FleetFilter, label: string }[] = [
   { id: "todos", label: "Todos" },
@@ -15,6 +16,7 @@ const FILTERS: { id: FleetFilter, label: string }[] = [
   { id: "orcamento", label: "Aguardando aprovação" },
   { id: "pronto", label: "Prontos" },
   { id: "vencida", label: "Revisão vencida" },
+  { id: "pendente", label: "Pagamento pendente" },
 ]
 
 function App() {
@@ -26,15 +28,19 @@ function App() {
   const [maintenanceError, setMaintenanceError] = useState("")
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<FleetFilter>("todos")
+  const [finance, setFinance] = useState<FinanceSummary | null>(null)
+  const [catalogOpen, setCatalogOpen] = useState(false)
 
   useEffect(() => {
     async function callAPI() {
       try {
-        const [response, responseSummary] = await Promise.all([
+        const [response, responseSummary, responseFinance] = await Promise.all([
           axios.get<Vehicle[]>(`${API}/vehicles`),
           axios.get<VehicleSummary[]>(`${API}/summary`),
+          axios.get<FinanceSummary>(`${API}/finance/summary`),
         ])
         setSummaries(responseSummary.data)
+        setFinance(responseFinance.data)
         setVehicles(response.data)
 
         try {
@@ -101,9 +107,14 @@ function App() {
     return prazos.some((item) => item.veiculo_id === vehicleId && item.status === "vencida")
   }
 
+  function pendingOf(vehicleId: number) {
+    return Number(summaries.find((item) => item.veiculo_id === vehicleId)?.total_pendente ?? 0)
+  }
+
   function matchesFilter(vehicleId: number, current: FleetFilter) {
     if (current === "todos") return true
     if (current === "vencida") return isOverdue(vehicleId)
+    if (current === "pendente") return pendingOf(vehicleId) > 0
     return statusOf(vehicleId) === current
   }
 
@@ -118,12 +129,14 @@ function App() {
   const prontos = vehicles.filter((item) => statusOf(item.id) === "pronto").length
   const vencidas = vehicles.filter((item) => isOverdue(item.id)).length
   const aguardando = vehicles.filter((item) => statusOf(item.id) === "orcamento").length
+  const pendentes = vehicles.filter((item) => pendingOf(item.id) > 0).length
 
   function countOf(id: FleetFilter) {
     if (id === "todos") return vehicles.length
     if (id === "em_execucao") return emExecucao
     if (id === "pronto") return prontos
     if (id === "orcamento") return aguardando
+    if (id === "pendente") return pendentes
     return vencidas
   }
 
@@ -145,6 +158,10 @@ function App() {
             </div>
           </div>
 
+          <div className="topbar-side">
+            <button type="button" className="btn-ghost btn-small" onClick={() => setCatalogOpen(true)}>
+              Catálogo de preços
+            </button>
           {ready && (
             <div className="stats">
               <button type="button" className={filter === "todos" ? "stat is-active" : "stat"} aria-pressed={filter === "todos"} onClick={() => setFilter("todos")}>
@@ -165,7 +182,34 @@ function App() {
               </button>
             </div>
           )}
+          </div>
         </header>
+
+        {ready && finance && (
+          <section className="finance-strip" aria-label="Caixa da oficina">
+            <article>
+              <span>Faturado no mês</span>
+              <strong className="mono">{formatMoney(finance.faturado_mes)}</strong>
+            </article>
+            <button
+              type="button"
+              className={filter === "pendente" ? "is-active" : undefined}
+              aria-pressed={filter === "pendente"}
+              onClick={() => setFilter("pendente")}
+            >
+              <span>A receber</span>
+              <strong className="mono">{formatMoney(finance.total_a_receber)}</strong>
+            </button>
+            <article>
+              <span>Peças</span>
+              <strong className="mono">{formatMoney(finance.total_pecas)}</strong>
+            </article>
+            <article>
+              <span>Mão de obra</span>
+              <strong className="mono">{formatMoney(finance.total_mao_de_obra)}</strong>
+            </article>
+          </section>
+        )}
 
         {ready && vehicles.length > 0 && (
           <div className="toolbar">
@@ -229,6 +273,12 @@ function App() {
           </div>
         </div>
       </div>
+      {catalogOpen && (
+        <CatalogModal
+          onClose={() => setCatalogOpen(false)}
+          onChange={() => window.dispatchEvent(new Event("catalog-updated"))}
+        />
+      )}
     </section>
   )
 }

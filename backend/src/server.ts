@@ -6,7 +6,7 @@ import { pool } from "./db.js";
 
 const app = express();
 app.use(express.json());
-app.use(cors({ origin: "http://localhost:5173" }));
+app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:5173" }));
 
 const OS_STATUS = ["orcamento", "aprovado", "em_execucao", "pronto", "entregue"] as const;
 type OsStatus = (typeof OS_STATUS)[number];
@@ -896,13 +896,41 @@ app.delete("/maintenances/:id", async (req, res) => {
   }
 });
 
+app.get("/finance/summary", async (_req, res) => {
+  try {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT COALESCE(SUM(CASE
+                 WHEN pago = 1
+                  AND YEAR(data_servico) = YEAR(CURDATE())
+                  AND MONTH(data_servico) = MONTH(CURDATE())
+                 THEN custo ELSE 0 END), 0) AS faturado_mes,
+              COALESCE(SUM(CASE
+                 WHEN pago = 0 AND status <> 'orcamento'
+                 THEN custo ELSE 0 END), 0) AS total_a_receber,
+              COALESCE(SUM(CASE WHEN status <> 'orcamento' THEN valor_pecas ELSE 0 END), 0) AS total_pecas,
+              COALESCE(SUM(CASE WHEN status <> 'orcamento' THEN valor_mao_de_obra ELSE 0 END), 0) AS total_mao_de_obra
+       FROM maintenances`,
+    );
+    const row = rows[0];
+    res.json({
+      faturado_mes: Number(row?.faturado_mes ?? 0),
+      total_a_receber: Number(row?.total_a_receber ?? 0),
+      total_pecas: Number(row?.total_pecas ?? 0),
+      total_mao_de_obra: Number(row?.total_mao_de_obra ?? 0),
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Erro ao gerar o caixa" });
+  }
+});
+
 app.get("/summary", async (_req, res) => {
   try {
     const [rows] = await pool.query<SummaryRow[]>(
       `SELECT v.id AS veiculo_id,
               COUNT(m.id) AS total_manutencoes,
               COALESCE(SUM(m.custo), 0) AS total_gasto,
-              COALESCE(SUM(CASE WHEN m.pago = 0 THEN m.custo ELSE 0 END), 0) AS total_pendente,
+              COALESCE(SUM(CASE WHEN m.pago = 0 AND m.status <> 'orcamento' THEN m.custo ELSE 0 END), 0) AS total_pendente,
               (
                 SELECT m2.status
                 FROM maintenances AS m2
@@ -934,6 +962,134 @@ app.get("/summary", async (_req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Erro ao gerar resumo" });
+  }
+});
+
+const CATALOG_COLUMNS = "id, descricao, tipo, preco_padrao";
+
+type CatalogRow = RowDataPacket & {
+  id: number;
+  descricao: string;
+  tipo: ItemTipo;
+  preco_padrao: number | string;
+};
+
+function mapCatalog(row: CatalogRow) {
+  return {
+    id: row.id,
+    descricao: row.descricao,
+    tipo: row.tipo,
+    preco_padrao: asNumber(row.preco_padrao),
+  };
+}
+
+function parseCatalog(body: Record<string, unknown>) {
+  const descricao = typeof body.descricao === "string" ? body.descricao.trim() : "";
+  if (!descricao || descricao.length > 150) return { error: "Informe a descrição do item" as const };
+  if (typeof body.tipo !== "string" || !(ITEM_TIPOS as readonly string[]).includes(body.tipo)) {
+    return { error: "Tipo inválido" as const };
+  }
+  const preco_padrao = parseMoney(body.preco_padrao, 0);
+  if (preco_padrao === "invalid") return { error: "Preço padrão inválido" as const };
+  return { item: { descricao, tipo: body.tipo as ItemTipo, preco_padrao } };
+}
+
+app.get("/catalog", async (_req, res) => {
+  try {
+    const [rows] = await pool.query<CatalogRow[]>(
+      `SELECT ${CATALOG_COLUMNS} FROM catalog_items ORDER BY descricao`,
+    );
+    res.json(rows.map(mapCatalog));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Erro ao listar o catálogo" });
+  }
+});
+
+app.post("/catalog", async (req, res) => {
+  const parsed = parseCatalog(asBody(req.body));
+  if ("error" in parsed) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+  const { descricao, tipo, preco_padrao } = parsed.item;
+
+  try {
+    const [existing] = await pool.query<RowDataPacket[]>(
+      "SELECT id FROM catalog_items WHERE descricao = ? LIMIT 1",
+      [descricao],
+    );
+    if (existing.length > 0) {
+      res.status(409).json({ error: "Já existe um item com essa descrição" });
+      return;
+    }
+    const [result] = await pool.query<ResultSetHeader>(
+      "INSERT INTO catalog_items (descricao, tipo, preco_padrao) VALUES (?, ?, ?)",
+      [descricao, tipo, preco_padrao],
+    );
+    res.status(201).json({ id: result.insertId, descricao, tipo, preco_padrao });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Erro ao cadastrar item do catálogo" });
+  }
+});
+
+app.put("/catalog/:id", async (req, res) => {
+  const id = paramId(req.params.id);
+  if (!id) {
+    res.status(400).json({ error: "Item inválido" });
+    return;
+  }
+  const parsed = parseCatalog(asBody(req.body));
+  if ("error" in parsed) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+  const { descricao, tipo, preco_padrao } = parsed.item;
+
+  try {
+    const [existing] = await pool.query<RowDataPacket[]>(
+      "SELECT id FROM catalog_items WHERE descricao = ? AND id <> ? LIMIT 1",
+      [descricao, id],
+    );
+    if (existing.length > 0) {
+      res.status(409).json({ error: "Já existe um item com essa descrição" });
+      return;
+    }
+    const [result] = await pool.query<ResultSetHeader>(
+      "UPDATE catalog_items SET descricao = ?, tipo = ?, preco_padrao = ? WHERE id = ?",
+      [descricao, tipo, preco_padrao, id],
+    );
+    if (result.affectedRows === 0) {
+      res.status(404).json({ error: "Item do catálogo não encontrado" });
+      return;
+    }
+    res.json({ id: Number(id), descricao, tipo, preco_padrao });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Erro ao atualizar item do catálogo" });
+  }
+});
+
+app.delete("/catalog/:id", async (req, res) => {
+  const id = paramId(req.params.id);
+  if (!id) {
+    res.status(400).json({ error: "Item inválido" });
+    return;
+  }
+  try {
+    const [result] = await pool.query<ResultSetHeader>(
+      "DELETE FROM catalog_items WHERE id = ?",
+      [id],
+    );
+    if (result.affectedRows === 0) {
+      res.status(404).json({ error: "Item do catálogo não encontrado" });
+      return;
+    }
+    res.status(204).send();
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Erro ao apagar item do catálogo" });
   }
 });
 
