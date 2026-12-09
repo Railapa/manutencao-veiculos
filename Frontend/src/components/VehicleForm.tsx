@@ -7,9 +7,10 @@ import { formatPhone, isValidPlaca, isValidTelefone, normalizePlaca } from "../w
 type VehicleFormProps = {
   onSaved: (vehicle: Vehicle) => void
   vehicle?: Vehicle
+  embedded?: boolean
 }
 
-export const VehicleForm = ({ onSaved, vehicle }: VehicleFormProps) => {
+export const VehicleForm = ({ onSaved, vehicle, embedded = false }: VehicleFormProps) => {
   const [client, setClient] = useState(vehicle?.cliente ?? "")
   const [plate, setPlate] = useState(vehicle?.placa ?? "")
   const [phone, setPhone] = useState(vehicle?.telefone ? formatPhone(vehicle.telefone) : "")
@@ -76,7 +77,7 @@ export const VehicleForm = ({ onSaved, vehicle }: VehicleFormProps) => {
   }
 
   return (
-    <form onSubmit={handleSubmit} className={vehicle ? "form" : "form sheet sheet-sticky"}>
+    <form onSubmit={handleSubmit} className={vehicle || embedded ? "form" : "form sheet sheet-sticky"}>
       {!vehicle && <h2>Cadastrar veículo</h2>}
 
       <div className="fields two">

@@ -90,7 +90,8 @@ function MaintenanceCard({
   const [obs, setObs] = useState(item.observacoes ?? "")
   const [drafts, setDrafts] = useState(() => draftsFrom(item.itens))
   const [saving, setSaving] = useState(false)
-  const [savingItems, setSavingItems] = useState(false)
+  const [savingEdition, setSavingEdition] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [receipt, setReceipt] = useState(false)
 
   const formas = [...FORMAS_PAGAMENTO] as string[]
@@ -136,29 +137,36 @@ function MaintenanceCard({
     }
   }
 
-  function commitNotes() {
-    const next = obs.trim()
-    if (next === (item.observacoes ?? "")) return
-    void save({ observacoes: next || null })
+  function cancelEdition() {
+    revert()
+    setEditing(false)
   }
 
-  async function saveItems() {
+  async function saveEdition() {
     const erro = itemError(drafts)
     if (erro) {
       onError(erro)
       return
     }
-    setSavingItems(true)
+    const patch: MaintenancePatch = {}
+    if (itemsDirty) patch.itens = itemPayload(drafts)
+    if (obs.trim() !== (item.observacoes ?? "")) patch.observacoes = obs.trim() || null
+    if (pago !== item.pago) patch.pago = pago
+    if ((forma || null) !== (item.forma_pagamento ?? null)) patch.forma_pagamento = forma || null
+    if (Object.keys(patch).length === 0) {
+      setEditing(false)
+      return
+    }
+    setSavingEdition(true)
     try {
-      const response = await axios.patch<Maintenance>(`${API}/maintenances/${item.id}`, {
-        itens: itemPayload(drafts),
-      })
+      const response = await axios.patch<Maintenance>(`${API}/maintenances/${item.id}`, patch)
       onUpdated(response.data)
+      setEditing(false)
     } catch (err) {
-      onError(readApiError(err, "Não foi possível atualizar os itens da ordem de serviço."))
+      onError(readApiError(err, "Não foi possível salvar a ordem de serviço."))
       console.error(err)
     } finally {
-      setSavingItems(false)
+      setSavingEdition(false)
     }
   }
 
@@ -197,101 +205,141 @@ function MaintenanceCard({
             ))}
           </select>
           {enviar && (
-            <a className="btn-whatsapp" href={enviar} target="_blank" rel="noreferrer">
-              Enviar OS no WhatsApp
+            <a className="btn-ghost btn-small" href={enviar} target="_blank" rel="noreferrer">
+              WhatsApp
             </a>
           )}
-          <button type="button" className="btn-text" onClick={() => setReceipt(true)}>
+          <button type="button" className="btn-ghost btn-small" onClick={() => setReceipt(true)}>
             Imprimir / PDF
           </button>
-          <button
-            disabled={deleting || saving}
-            onClick={() => onDelete(item)}
-            type="button"
-            className="btn-text danger"
-          >
-            Apagar
-          </button>
+          {!editing && (
+            <button type="button" className="btn-ghost btn-small" onClick={() => setEditing(true)}>
+              Editar
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="os-body">
-        <label className="os-notes">
-          Diagnóstico técnico ou relato do cliente
-          <textarea
-            value={obs}
-            rows={4}
-            maxLength={4000}
-            aria-label={`Diagnóstico de ${item.servico}`}
-            placeholder="Opcional"
-            onChange={(event) => setObs(event.target.value)}
-            onBlur={commitNotes}
+      {!editing && (
+        <div className="os-read">
+          {item.itens.length > 0 ? (
+            <ul className="os-read-items">
+              {item.itens.map((line) => (
+                <li key={line.id}>
+                  <span>{line.descricao}</span>
+                  <span>{line.tipo === "peca" ? "Peça" : "Mão de obra"}</span>
+                  <span className="mono">{line.quantidade} × {formatMoney(line.valor_unitario)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="hint">Sem itens discriminados.</p>
+          )}
+          {item.observacoes && (
+            <p className="os-read-note"><strong>Diagnóstico.</strong> {item.observacoes}</p>
+          )}
+          <EntrySummary
+            fuel={item.nivel_combustivel}
+            checklist={item.checklist_entrada}
+            damages={item.avarias_entrada}
           />
-        </label>
-
-        <div className="os-side">
           <div className="os-values">
             <div className="os-total">
-              <span>Total peças</span>
-              <strong className="mono">{formatMoney(totalPecas)}</strong>
+              <span>Peças</span>
+              <strong className="mono">{formatMoney(item.valor_pecas)}</strong>
             </div>
             <div className="os-total">
-              <span>Total mão de obra</span>
-              <strong className="mono">{formatMoney(totalMao)}</strong>
+              <span>Mão de obra</span>
+              <strong className="mono">{formatMoney(item.valor_mao_de_obra)}</strong>
             </div>
             <div className="os-total">
               <span>Total</span>
-              <strong className="mono">{formatMoney(totalGeral)}</strong>
+              <strong className="mono">{formatMoney(item.custo ?? item.valor_pecas + item.valor_mao_de_obra)}</strong>
             </div>
-          </div>
-
-          <div className="os-pay">
-            <label className="os-paid">
-              <input
-                type="checkbox"
-                checked={pago}
-                disabled={saving}
-                onChange={(event) => {
-                  setPago(event.target.checked)
-                  void save({ pago: event.target.checked })
-                }}
-              />
-              Pago
-            </label>
-            <label>
-              Forma de pagamento
-              <select
-                value={forma}
-                disabled={saving}
-                aria-label={`Forma de pagamento de ${item.servico}`}
-                onChange={(event) => {
-                  setForma(event.target.value)
-                  void save({ forma_pagamento: event.target.value || null })
-                }}
-              >
-                <option value="">A definir</option>
-                {formas.map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
-            </label>
+            <span className={item.pago ? "badge badge-pronto" : "badge badge-orcamento"}>
+              {item.pago ? "Pago" : "A receber"}
+              {item.forma_pagamento ? ` · ${item.forma_pagamento}` : ""}
+            </span>
           </div>
         </div>
-      </div>
+      )}
 
-      <MaintenanceItemsEditor
-        items={drafts}
-        onChange={setDrafts}
-        onSave={() => { void saveItems() }}
-        saving={savingItems}
-        dirty={itemsDirty}
-      />
+      {editing && (
+        <>
+          <div className="os-body">
+            <label className="os-notes">
+              Diagnóstico técnico ou relato do cliente
+              <textarea
+                value={obs}
+                rows={4}
+                maxLength={4000}
+                aria-label={`Diagnóstico de ${item.servico}`}
+                placeholder="Opcional"
+                onChange={(event) => setObs(event.target.value)}
+              />
+            </label>
+            <div className="os-side">
+              <div className="os-values">
+                <div className="os-total">
+                  <span>Total peças</span>
+                  <strong className="mono">{formatMoney(totalPecas)}</strong>
+                </div>
+                <div className="os-total">
+                  <span>Total mão de obra</span>
+                  <strong className="mono">{formatMoney(totalMao)}</strong>
+                </div>
+                <div className="os-total">
+                  <span>Total</span>
+                  <strong className="mono">{formatMoney(totalGeral)}</strong>
+                </div>
+              </div>
+              <div className="os-pay">
+                <label className="os-paid">
+                  <input
+                    type="checkbox"
+                    checked={pago}
+                    disabled={savingEdition}
+                    onChange={(event) => setPago(event.target.checked)}
+                  />
+                  Pago
+                </label>
+                <label>
+                  Forma de pagamento
+                  <select
+                    value={forma}
+                    disabled={savingEdition}
+                    aria-label={`Forma de pagamento de ${item.servico}`}
+                    onChange={(event) => setForma(event.target.value)}
+                  >
+                    <option value="">A definir</option>
+                    {formas.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+          <MaintenanceItemsEditor items={drafts} onChange={setDrafts} />
+          <div className="os-edit-actions">
+            <button type="button" className="btn" onClick={() => { void saveEdition() }} disabled={savingEdition}>
+              {savingEdition ? "Salvando..." : "Salvar"}
+            </button>
+            <button type="button" className="btn-ghost" onClick={cancelEdition} disabled={savingEdition}>
+              Cancelar
+            </button>
+            <button
+              disabled={deleting || saving || savingEdition}
+              onClick={() => onDelete(item)}
+              type="button"
+              className="btn-text danger"
+            >
+              Apagar
+            </button>
+          </div>
+        </>
+      )}
 
-      <EntrySummary
-        fuel={item.nivel_combustivel}
-        checklist={item.checklist_entrada}
-        damages={item.avarias_entrada}
-      />
       {receipt && <OsReceipt item={item} vehicle={vehicle} onClose={() => setReceipt(false)} />}
     </article>
   )

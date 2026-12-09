@@ -180,6 +180,12 @@ h2 {
 .stat-ready { color: #166534; }
 .stat-alert { color: #b91c1c; }
 
+.finance-toggle-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: -0.65rem 0 0.85rem;
+}
+
 .finance-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -810,6 +816,57 @@ h2 {
 
 .os-card.is-open { box-shadow: inset 3px 0 0 var(--color-brand); }
 
+.os-launch {
+  display: flex;
+  justify-content: flex-end;
+  margin: 1.35rem 0 1rem;
+}
+
+.os-read {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.os-read-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.os-read-items li {
+  display: grid;
+  grid-template-columns: 1.4fr 0.7fr auto;
+  gap: 0.75rem 1rem;
+  align-items: baseline;
+}
+
+.os-read-items li span:nth-child(2) { color: var(--color-muted); }
+
+.os-read-note {
+  margin: 0;
+}
+
+.os-read-note strong {
+  margin-right: 0.35rem;
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.os-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 0.85rem;
+}
+
+.os-edit-actions .btn-text.danger { margin-left: auto; }
+
 .os-top,
 .os-top-actions,
 .os-values,
@@ -1204,7 +1261,8 @@ h2 {
 
 @media (max-width: 860px) {
   .os-body,
-  .vistoria-body { grid-template-columns: 1fr; }
+  .vistoria-body,
+  .os-read-items li { grid-template-columns: 1fr; }
 
   .item-row,
   .catalog-form,

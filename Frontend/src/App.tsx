@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import axios from "axios"
 import { CatalogModal } from "./components/CatalogModal"
 import { VehicleCard } from "./components/VehicleCard"
+import { VehicleModal } from "./components/VehicleModal"
 import type { FinanceSummary, Maintenance, OsStatus, Vehicle, VehicleSummary } from "./types"
 import { VehicleForm } from "./components/VehicleForm"
 import { API } from "./api"
@@ -30,6 +31,8 @@ function App() {
   const [filter, setFilter] = useState<FleetFilter>("todos")
   const [finance, setFinance] = useState<FinanceSummary | null>(null)
   const [catalogOpen, setCatalogOpen] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [showFinance, setShowFinance] = useState(false)
 
   useEffect(() => {
     async function callAPI() {
@@ -162,6 +165,9 @@ function App() {
             <button type="button" className="btn-ghost btn-small" onClick={() => setCatalogOpen(true)}>
               Catálogo de preços
             </button>
+            <button type="button" className="btn" onClick={() => setCreating(true)}>
+              + Novo veículo
+            </button>
           {ready && (
             <div className="stats">
               <button type="button" className={filter === "todos" ? "stat is-active" : "stat"} aria-pressed={filter === "todos"} onClick={() => setFilter("todos")}>
@@ -186,6 +192,19 @@ function App() {
         </header>
 
         {ready && finance && (
+          <div className="finance-toggle-row">
+            <button
+              type="button"
+              className="btn-text"
+              aria-expanded={showFinance}
+              onClick={() => setShowFinance((aberto) => !aberto)}
+            >
+              {showFinance ? "Ocultar resumo financeiro" : "Ver resumo financeiro"}
+            </button>
+          </div>
+        )}
+
+        {ready && finance && showFinance && (
           <section className="finance-strip" aria-label="Caixa da oficina">
             <article>
               <span>Faturado no mês</span>
@@ -243,10 +262,7 @@ function App() {
         {error && <p className="banner">{error}</p>}
         {!error && maintenanceError && <p className="banner">{maintenanceError}</p>}
 
-        <div className="home-layout">
-          <VehicleForm onSaved={addVehicle} />
-
-          <div className="fleet">
+        <div className="fleet">
             {loading && <p className="note">Carregando a lista...</p>}
 
             {!loading && !error && vehicles.length === 0 && (
@@ -270,9 +286,19 @@ function App() {
                 os={featuredMaintenance(maintenances.filter((entry) => entry.veiculo_id === item.id))}
               />
             ))}
-          </div>
         </div>
       </div>
+      {creating && (
+        <VehicleModal title="Novo veículo" onClose={() => setCreating(false)}>
+          <VehicleForm
+            embedded
+            onSaved={(vehicle) => {
+              addVehicle(vehicle)
+              setCreating(false)
+            }}
+          />
+        </VehicleModal>
+      )}
       {catalogOpen && (
         <CatalogModal
           onClose={() => setCatalogOpen(false)}

@@ -20,6 +20,7 @@ export const VehicleDetailPage = () => {
   const [deleteError, setDeleteError] = useState("")
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Maintenance | null>(null)
+  const [creatingOrder, setCreatingOrder] = useState(false)
 
   useEffect(() => {
     async function pageMaintenances() {
@@ -45,6 +46,7 @@ export const VehicleDetailPage = () => {
   }, [id])
 
   function addMaintenance(newMaintenance: Maintenance) {
+    setCreatingOrder(false)
     setMaintenances((atuais) => [newMaintenance, ...atuais].sort((a, b) => (
       b.data_servico.localeCompare(a.data_servico) || b.id - a.id
     )))
@@ -138,11 +140,22 @@ export const VehicleDetailPage = () => {
               </article>
             </section>
 
-            <MaintenanceForm vehicleId={vehicle.id} onSaved={addMaintenance} />
+            <div className="os-launch">
+              <button
+                type="button"
+                className={creatingOrder ? "btn-ghost" : "btn"}
+                onClick={() => setCreatingOrder((aberto) => !aberto)}
+              >
+                {creatingOrder ? "Fechar formulário" : "+ Nova ordem de serviço"}
+              </button>
+            </div>
+            {creatingOrder && (
+              <MaintenanceForm vehicleId={vehicle.id} onSaved={addMaintenance} />
+            )}
 
             <section className="sheet history">
               <h2 className="section-title">Histórico</h2>
-              <p className="section-hint">Status, pagamento, valores e diagnóstico são salvos na própria linha.</p>
+              <p className="section-hint">O status muda direto no card. O restante abre em Editar.</p>
 
               {deleteError && <p className="banner banner-inset">{deleteError}</p>}
 
